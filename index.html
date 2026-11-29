@@ -48,6 +48,46 @@
     }
     h1 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
     .info { margin: 0; color: var(--suave); font-size: 0.9rem; line-height: 1.45; }
+    .link {
+      background: none; border: 0; padding: 6px 0; cursor: pointer;
+      font: inherit; font-size: 0.9rem; color: inherit; text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+
+    /* Escolha do nome */
+    .busca {
+      width: 100%; margin: 16px 0 4px; padding: 13px 14px;
+      font: inherit; font-size: 16px; color: var(--texto);
+      background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px;
+    }
+    .busca:focus { outline: 2px solid var(--amarelo); outline-offset: 1px; }
+    .opcoes { list-style: none; margin: 12px 0 8px; padding: 0; }
+    .opcoes button {
+      width: 100%; margin-bottom: 8px; padding: 14px; text-align: left; cursor: pointer;
+      font: inherit; font-weight: 600; color: var(--texto);
+      background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px;
+    }
+    .opcoes button:active { background: #fff6d6; }
+
+    /* Cartão pessoal */
+    .cartao {
+      margin: 0 0 22px; padding: 16px;
+      background: var(--escuro); color: #fff; border-radius: 16px;
+    }
+    .ola { margin: 0 0 12px; font-size: 1.05rem; }
+    .numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .numero { padding: 10px 6px; text-align: center; background: rgba(255, 255, 255, 0.07); border-radius: 12px; }
+    .valor {
+      display: block; color: var(--amarelo); font-size: 1.6rem; font-weight: 800; line-height: 1.1;
+      font-variant-numeric: tabular-nums;
+    }
+    .rotulo { display: block; margin-top: 4px; font-size: 0.78rem; color: #d3cece; }
+    .acoes { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-top: 10px; }
+    .escolher { display: block; margin: 0 0 16px; padding: 12px 14px; width: 100%; text-align: left;
+      font: inherit; font-weight: 600; color: var(--texto); cursor: pointer;
+      background: var(--cartao); border: 1px dashed #cfcaca; border-radius: 12px; }
+
+    /* Avisos de instalação */
     .aviso {
       display: flex; align-items: center; gap: 12px;
       margin: 18px 0 0; padding: 12px 14px;
@@ -65,12 +105,16 @@
       flex: none; border: 0; background: none; padding: 4px 6px;
       font-size: 1.3rem; line-height: 1; color: var(--suave); cursor: pointer;
     }
+
+    /* Ranking */
     .lista { list-style: none; margin: 20px 0 0; padding: 0; }
     .linha {
       display: flex; align-items: center; gap: 12px;
       padding: 12px 14px; margin-bottom: 8px;
       background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px;
+      scroll-margin: 120px;
     }
+    .linha.eu { border: 2px solid var(--amarelo); background: #fffaf0; padding: 11px 13px; }
     .pos {
       flex: none; min-width: 42px; height: 32px; padding: 0 6px;
       display: grid; place-items: center;
@@ -79,6 +123,10 @@
     }
     .primeiro .pos { background: var(--amarelo); }
     .nome { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .voce {
+      display: inline-block; margin-left: 6px; padding: 2px 8px; vertical-align: 1px;
+      border-radius: 999px; background: var(--amarelo); font-size: 0.72rem; font-weight: 700;
+    }
     .total { flex: none; text-align: right; color: var(--suave); font-size: 0.9rem; white-space: nowrap; }
     .total strong { color: var(--texto); font-size: 1.1rem; font-variant-numeric: tabular-nums; }
     .estado { margin: 28px 0; text-align: center; color: var(--suave); }
@@ -91,52 +139,176 @@
   </header>
 
   <main>
-    <h1>Ranking de treinos de corrida</h1>
-    <p class="info" id="periodo"></p>
-    <p class="info" id="atualizado"></p>
+    <!-- Primeiro acesso: a pessoa escolhe o próprio nome -->
+    <section id="tela-escolha" hidden>
+      <h1>Quem é você?</h1>
+      <p class="info">Escolha seu nome para ver sua posição no ranking. Você só precisa fazer isso uma vez.</p>
+      <input class="busca" id="busca" type="search" placeholder="Digite seu nome ou apelido"
+             autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Buscar seu nome">
+      <ul class="opcoes" id="opcoes" aria-label="Atletas"></ul>
+      <p class="info" id="sem-resultado" hidden>Nenhum nome encontrado. Tente só o começo do seu nome.</p>
+      <button class="link" id="pular" type="button">Agora não, só ver o ranking</button>
+    </section>
 
-    <div class="aviso" id="instalar" hidden>
-      <p>Instale o app para abrir o ranking direto da tela inicial.</p>
-      <button class="botao" id="botao-instalar" type="button">Instalar app</button>
-    </div>
+    <section id="tela-ranking" hidden>
+      <div class="cartao" id="cartao" hidden>
+        <p class="ola" id="ola"></p>
+        <div class="numeros">
+          <div class="numero"><span class="valor" id="v-pos"></span><span class="rotulo" id="r-pos"></span></div>
+          <div class="numero"><span class="valor" id="v-treinos"></span><span class="rotulo" id="r-treinos"></span></div>
+          <div class="numero"><span class="valor" id="v-km"></span><span class="rotulo">km corridos</span></div>
+        </div>
+        <div class="acoes">
+          <button class="link" id="ver-minha" type="button">Ver minha linha no ranking</button>
+          <button class="link" id="trocar" type="button">Não é você? Trocar</button>
+        </div>
+      </div>
+      <button class="escolher" id="escolher" type="button" hidden>Escolha seu nome para ver sua posição →</button>
 
-    <div class="aviso" id="dica-ios" hidden>
-      <p>Para instalar: toque em
-        <svg width="16" height="18" viewBox="0 0 16 20" aria-label="Compartilhar" role="img"><path d="M8 1v12M4 5l4-4 4 4M3 9H1.5v9.5h13V9H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</p>
-      <button class="fechar" id="fechar-dica" type="button" aria-label="Fechar">×</button>
-    </div>
+      <h1>Ranking de treinos de corrida</h1>
+      <p class="info" id="periodo"></p>
+      <p class="info" id="atualizado"></p>
 
-    <ol class="lista" id="lista" aria-label="Ranking de atletas"></ol>
+      <div class="aviso" id="instalar" hidden>
+        <p>Instale o app para abrir o ranking direto da tela inicial.</p>
+        <button class="botao" id="botao-instalar" type="button">Instalar app</button>
+      </div>
+
+      <div class="aviso" id="dica-ios" hidden>
+        <p>Para instalar: toque em
+          <svg width="16" height="18" viewBox="0 0 16 20" aria-label="Compartilhar" role="img"><path d="M8 1v12M4 5l4-4 4 4M3 9H1.5v9.5h13V9H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</p>
+        <button class="fechar" id="fechar-dica" type="button" aria-label="Fechar">×</button>
+      </div>
+
+      <ol class="lista" id="lista" aria-label="Ranking de atletas"></ol>
+    </section>
+
     <p class="estado" id="estado">Carregando ranking…</p>
   </main>
 
   <script>
-    const lista = document.getElementById("lista");
-    const estado = document.getElementById("estado");
+    const $ = (id) => document.getElementById(id);
+    const CHAVE_ATLETA = "atleta-id";        // atleta escolhido neste celular
+    const CHAVE_ADIADO = "escolha-adiada";   // tocou em "Agora não"
 
+    function ler(chave) { try { return localStorage.getItem(chave); } catch (e) { return null; } }
+    function gravar(chave, valor) {
+      try { valor === null ? localStorage.removeItem(chave) : localStorage.setItem(chave, valor); } catch (e) {}
+    }
+    const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+    const km = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
     function dataBR(iso) {
       const [a, m, d] = iso.slice(0, 10).split("-");
       return `${d}/${m}/${a}`;
     }
 
-    function mostrar(dados) {
-      document.getElementById("periodo").textContent = dados.inicio
+    let dados = null;
+    let escolhendo = false;   // tela "Quem é você?" aberta por "Trocar" ou "Escolha seu nome"
+
+    function atletaEscolhido() {
+      const id = ler(CHAVE_ATLETA);
+      return id && dados ? dados.atletas.find((a) => a.id === id) || null : null;
+    }
+
+    function mostrar() {
+      if (!dados) return;
+      const eu = atletaEscolhido();
+      if (!eu && ler(CHAVE_ATLETA)) gravar(CHAVE_ATLETA, null);   // atleta saiu da lista
+      const telaEscolha = escolhendo || (!eu && ler(CHAVE_ADIADO) !== "1");
+
+      $("estado").hidden = true;
+      $("tela-escolha").hidden = !telaEscolha;
+      $("tela-ranking").hidden = telaEscolha;
+      if (telaEscolha) {
+        $("pular").textContent = eu ? "Voltar" : "Agora não, só ver o ranking";
+        filtrarOpcoes();
+      } else {
+        mostrarCartao(eu);
+        mostrarLista(eu);
+      }
+    }
+
+    // ---- Escolha do nome ----
+    function filtrarOpcoes() {
+      const termo = semAcento($("busca").value.trim());
+      const nomes = dados.atletas
+        .filter((a) => !termo || semAcento(a.nome).includes(termo))
+        .sort((x, y) => semAcento(x.nome).localeCompare(semAcento(y.nome)));
+      $("opcoes").replaceChildren(...nomes.map((a) => {
+        const li = document.createElement("li");
+        const botao = document.createElement("button");
+        botao.type = "button";
+        botao.textContent = a.nome;
+        botao.addEventListener("click", () => escolher(a.id));
+        li.append(botao);
+        return li;
+      }));
+      $("sem-resultado").hidden = nomes.length > 0;
+    }
+
+    function escolher(id) {
+      gravar(CHAVE_ATLETA, id);
+      gravar(CHAVE_ADIADO, null);
+      escolhendo = false;
+      $("busca").value = "";
+      mostrar();
+      window.scrollTo(0, 0);
+    }
+
+    $("busca").addEventListener("input", filtrarOpcoes);
+    $("pular").addEventListener("click", () => {
+      if (!atletaEscolhido()) gravar(CHAVE_ADIADO, "1");
+      escolhendo = false;
+      $("busca").value = "";
+      mostrar();
+      window.scrollTo(0, 0);
+    });
+    function abrirEscolha() {
+      escolhendo = true;
+      mostrar();
+      window.scrollTo(0, 0);
+    }
+    $("trocar").addEventListener("click", abrirEscolha);
+    $("escolher").addEventListener("click", abrirEscolha);
+
+    // ---- Cartão pessoal e ranking ----
+    function mostrarCartao(eu) {
+      $("cartao").hidden = !eu;
+      $("escolher").hidden = !!eu;
+      if (!eu) return;
+      $("ola").textContent = `Olá, ${eu.nome}`;
+      $("v-pos").textContent = eu.posicao ? `${eu.posicao}º` : "–";
+      $("r-pos").textContent = eu.posicao ? `de ${dados.atletas_com_corrida} atletas` : "sem corridas ainda";
+      $("v-treinos").textContent = eu.treinos;
+      $("r-treinos").textContent = eu.treinos === 1 ? "corrida" : "corridas";
+      $("v-km").textContent = km(eu.km);
+      $("ver-minha").hidden = !eu.posicao;
+    }
+
+    function mostrarLista(eu) {
+      $("periodo").textContent = dados.inicio
         ? `Treinos de ${dataBR(dados.inicio)} a ${dataBR(dados.fim)}`
         : "";
-      document.getElementById("atualizado").textContent = dados.atualizado_em
+      $("atualizado").textContent = dados.atualizado_em
         ? `Atualizado em ${dataBR(dados.atualizado_em)} às ${dados.atualizado_em.slice(11, 16)}`
         : "";
 
-      const itens = dados.atletas.map((a) => {
+      const itens = dados.atletas.filter((a) => a.treinos > 0).map((a) => {
         const li = document.createElement("li");
-        li.className = a.posicao === 1 ? "linha primeiro" : "linha";
+        li.className = "linha" + (a.posicao === 1 ? " primeiro" : "") + (eu && a.id === eu.id ? " eu" : "");
         const pos = document.createElement("span");
         pos.className = "pos";
         pos.textContent = `${a.posicao}º`;
         const nome = document.createElement("span");
         nome.className = "nome";
         nome.textContent = a.nome;
+        if (eu && a.id === eu.id) {
+          const voce = document.createElement("span");
+          voce.className = "voce";
+          voce.textContent = "Você";
+          nome.append(voce);
+        }
         const total = document.createElement("span");
         total.className = "total";
         const n = document.createElement("strong");
@@ -145,20 +317,29 @@
         li.append(pos, nome, total);
         return li;
       });
-      lista.replaceChildren(...itens);
-      estado.hidden = itens.length > 0;
-      estado.textContent = "Ainda não há treinos de corrida registrados.";
+      $("lista").replaceChildren(...itens);
+      if (!itens.length) {
+        $("estado").hidden = false;
+        $("estado").textContent = "Ainda não há treinos de corrida registrados.";
+      }
     }
 
+    $("ver-minha").addEventListener("click", () => {
+      const linha = document.querySelector(".linha.eu");
+      if (linha) linha.scrollIntoView({ behavior: "smooth", block: "center" });
+    });
+
+    // ---- Dados ----
     async function carregar() {
       try {
         const resp = await fetch(`ranking.json?t=${Date.now()}`, { cache: "no-store" });
         if (!resp.ok) throw new Error(resp.status);
-        mostrar(await resp.json());
+        dados = await resp.json();
+        mostrar();
       } catch (erro) {
-        if (!lista.children.length) {
-          estado.hidden = false;
-          estado.textContent = "Não foi possível carregar o ranking. Verifique sua conexão e tente de novo.";
+        if (!dados) {
+          $("estado").hidden = false;
+          $("estado").textContent = "Não foi possível carregar o ranking. Verifique sua conexão e tente de novo.";
         }
       }
     }
@@ -166,42 +347,36 @@
     carregar();
     // Ao voltar para o app (ele pode ficar aberto em segundo plano), busca o ranking de novo
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") carregar();
+      if (document.visibilityState === "visible" && $("tela-escolha").hidden) carregar();
     });
 
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(() => {});
     }
 
-    // Instalação: Android/Chrome oferece o botão; iPhone mostra a dica do Safari
+    // ---- Instalação: Android/Chrome oferece o botão; iPhone mostra a dica do Safari ----
     const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
     let pedidoInstalacao = null;
     window.addEventListener("beforeinstallprompt", (evento) => {
       evento.preventDefault();
       pedidoInstalacao = evento;
-      document.getElementById("instalar").hidden = false;
+      $("instalar").hidden = false;
     });
-    document.getElementById("botao-instalar").addEventListener("click", async () => {
-      document.getElementById("instalar").hidden = true;
+    $("botao-instalar").addEventListener("click", async () => {
+      $("instalar").hidden = true;
       if (!pedidoInstalacao) return;
       pedidoInstalacao.prompt();
       await pedidoInstalacao.userChoice;
       pedidoInstalacao = null;
     });
-    window.addEventListener("appinstalled", () => {
-      document.getElementById("instalar").hidden = true;
-    });
+    window.addEventListener("appinstalled", () => { $("instalar").hidden = true; });
 
     const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
       || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-    let dicaFechada = false;
-    try { dicaFechada = localStorage.getItem("dica-ios-fechada") === "1"; } catch (e) {}
-    if (ehIOS && !instalado && !dicaFechada) {
-      document.getElementById("dica-ios").hidden = false;
-    }
-    document.getElementById("fechar-dica").addEventListener("click", () => {
-      document.getElementById("dica-ios").hidden = true;
-      try { localStorage.setItem("dica-ios-fechada", "1"); } catch (e) {}
+    if (ehIOS && !instalado && ler("dica-ios-fechada") !== "1") $("dica-ios").hidden = false;
+    $("fechar-dica").addEventListener("click", () => {
+      $("dica-ios").hidden = true;
+      gravar("dica-ios-fechada", "1");
     });
   </script>
 </body>

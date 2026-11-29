@@ -2,7 +2,7 @@
 // Estratégia "rede primeiro": sempre tenta buscar a versão mais nova (o ranking muda
 // 2x por dia); sem internet, mostra a última cópia salva no celular.
 // Ao mudar a lista de arquivos ou o app, aumente a versão do CACHE.
-const CACHE = "ranking-v2";
+const CACHE = "ranking-v3";
 const ARQUIVOS = [
   "./",
   "./index.html",
