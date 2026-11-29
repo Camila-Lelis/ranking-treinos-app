@@ -1,5 +1,5 @@
 {
- "atualizado_em": "2026-11-29 16:11",
+ "atualizado_em": "2026-11-29 16:58",
  "inicio": "2026-11-28",
  "fim": "2026-11-29",
  "atletas": [
@@ -121,6 +121,11 @@
   {
    "posicao": 3,
    "nome": "Márcia",
+   "treinos": 1
+  },
+  {
+   "posicao": 3,
+   "nome": "Marco",
    "treinos": 1
   },
   {
