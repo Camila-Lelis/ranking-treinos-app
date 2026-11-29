@@ -1,5 +1,5 @@
 {
- "atualizado_em": "2026-11-29 16:58",
+ "atualizado_em": "2026-11-29 17:49",
  "inicio": "2026-11-28",
  "fim": "2026-11-29",
  "atletas": [
@@ -71,6 +71,11 @@
   {
    "posicao": 3,
    "nome": "HUGO",
+   "treinos": 1
+  },
+  {
+   "posicao": 3,
+   "nome": "Jaqueline",
    "treinos": 1
   },
   {
