@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Ranking de Treinos · Felipe Lanziere</title>
+  <meta name="description" content="Ranking de treinos de corrida dos atletas da assessoria Felipe Lanziere.">
+  <meta name="theme-color" content="#221e1f">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icones/favicon.png" type="image/png">
+  <link rel="apple-touch-icon" href="icones/apple-touch-icon.png">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Ranking FL">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <style>
+    :root {
+      color-scheme: light;
+      --escuro: #221e1f;
+      --amarelo: #ffcc2a;
+      --fundo: #f7f7f7;
+      --cartao: #ffffff;
+      --borda: #e7e5e5;
+      --texto: #221e1f;
+      --suave: #6d6869;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--escuro); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--fundo);
+      color: var(--texto);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .topo {
+      background: var(--escuro);
+      padding: calc(env(safe-area-inset-top) + 18px) 16px 18px;
+      text-align: center;
+    }
+    .topo img { height: 92px; width: auto; display: inline-block; }
+    main {
+      max-width: 560px;
+      margin: 0 auto;
+      padding: 20px 16px calc(env(safe-area-inset-bottom) + 28px);
+    }
+    h1 { font-size: 1.5rem; line-height: 1.2; margin: 0 0 6px; letter-spacing: -0.01em; }
+    .info { margin: 0; color: var(--suave); font-size: 0.9rem; line-height: 1.45; }
+    .aviso {
+      display: flex; align-items: center; gap: 12px;
+      margin: 18px 0 0; padding: 12px 14px;
+      background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px;
+      font-size: 0.9rem; line-height: 1.4;
+    }
+    .aviso svg { flex: none; vertical-align: -3px; }
+    .aviso p { margin: 0; flex: 1; }
+    .botao {
+      border: 0; border-radius: 10px; padding: 10px 14px;
+      font: inherit; font-weight: 600; cursor: pointer;
+      background: var(--amarelo); color: var(--escuro);
+    }
+    .fechar {
+      flex: none; border: 0; background: none; padding: 4px 6px;
+      font-size: 1.3rem; line-height: 1; color: var(--suave); cursor: pointer;
+    }
+    .lista { list-style: none; margin: 20px 0 0; padding: 0; }
+    .linha {
+      display: flex; align-items: center; gap: 12px;
+      padding: 12px 14px; margin-bottom: 8px;
+      background: var(--cartao); border: 1px solid var(--borda); border-radius: 12px;
+    }
+    .pos {
+      flex: none; min-width: 42px; height: 32px; padding: 0 6px;
+      display: grid; place-items: center;
+      border-radius: 8px; background: #efeded;
+      font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums;
+    }
+    .primeiro .pos { background: var(--amarelo); }
+    .nome { flex: 1; min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+    .total { flex: none; text-align: right; color: var(--suave); font-size: 0.9rem; white-space: nowrap; }
+    .total strong { color: var(--texto); font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+    .estado { margin: 28px 0; text-align: center; color: var(--suave); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topo">
+    <img src="icones/logo.png" alt="Felipe Lanziere Treinamento Personalizado" width="640" height="502">
+  </header>
+
+  <main>
+    <h1>Ranking de treinos de corrida</h1>
+    <p class="info" id="periodo"></p>
+    <p class="info" id="atualizado"></p>
+
+    <div class="aviso" id="instalar" hidden>
+      <p>Instale o app para abrir o ranking direto da tela inicial.</p>
+      <button class="botao" id="botao-instalar" type="button">Instalar app</button>
+    </div>
+
+    <div class="aviso" id="dica-ios" hidden>
+      <p>Para instalar: toque em
+        <svg width="16" height="18" viewBox="0 0 16 20" aria-label="Compartilhar" role="img"><path d="M8 1v12M4 5l4-4 4 4M3 9H1.5v9.5h13V9H13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <strong>Compartilhar</strong> e depois em <strong>Adicionar à Tela de Início</strong>.</p>
+      <button class="fechar" id="fechar-dica" type="button" aria-label="Fechar">×</button>
+    </div>
+
+    <ol class="lista" id="lista" aria-label="Ranking de atletas"></ol>
+    <p class="estado" id="estado">Carregando ranking…</p>
+  </main>
+
+  <script>
+    const lista = document.getElementById("lista");
+    const estado = document.getElementById("estado");
+
+    function dataBR(iso) {
+      const [a, m, d] = iso.slice(0, 10).split("-");
+      return `${d}/${m}/${a}`;
+    }
+
+    function mostrar(dados) {
+      document.getElementById("periodo").textContent = dados.inicio
+        ? `Treinos de ${dataBR(dados.inicio)} a ${dataBR(dados.fim)}`
+        : "";
+      document.getElementById("atualizado").textContent = dados.atualizado_em
+        ? `Atualizado em ${dataBR(dados.atualizado_em)} às ${dados.atualizado_em.slice(11, 16)}`
+        : "";
+
+      const itens = dados.atletas.map((a) => {
+        const li = document.createElement("li");
+        li.className = a.posicao === 1 ? "linha primeiro" : "linha";
+        const pos = document.createElement("span");
+        pos.className = "pos";
+        pos.textContent = `${a.posicao}º`;
+        const nome = document.createElement("span");
+        nome.className = "nome";
+        nome.textContent = a.nome;
+        const total = document.createElement("span");
+        total.className = "total";
+        const n = document.createElement("strong");
+        n.textContent = a.treinos;
+        total.append(n, a.treinos === 1 ? " treino" : " treinos");
+        li.append(pos, nome, total);
+        return li;
+      });
+      lista.replaceChildren(...itens);
+      estado.hidden = itens.length > 0;
+      estado.textContent = "Ainda não há treinos de corrida registrados.";
+    }
+
+    async function carregar() {
+      try {
+        const resp = await fetch(`ranking.json?t=${Date.now()}`, { cache: "no-store" });
+        if (!resp.ok) throw new Error(resp.status);
+        mostrar(await resp.json());
+      } catch (erro) {
+        if (!lista.children.length) {
+          estado.hidden = false;
+          estado.textContent = "Não foi possível carregar o ranking. Verifique sua conexão e tente de novo.";
+        }
+      }
+    }
+
+    carregar();
+    // Ao voltar para o app (ele pode ficar aberto em segundo plano), busca o ranking de novo
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") carregar();
+    });
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+
+    // Instalação: Android/Chrome oferece o botão; iPhone mostra a dica do Safari
+    const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    let pedidoInstalacao = null;
+    window.addEventListener("beforeinstallprompt", (evento) => {
+      evento.preventDefault();
+      pedidoInstalacao = evento;
+      document.getElementById("instalar").hidden = false;
+    });
+    document.getElementById("botao-instalar").addEventListener("click", async () => {
+      document.getElementById("instalar").hidden = true;
+      if (!pedidoInstalacao) return;
+      pedidoInstalacao.prompt();
+      await pedidoInstalacao.userChoice;
+      pedidoInstalacao = null;
+    });
+    window.addEventListener("appinstalled", () => {
+      document.getElementById("instalar").hidden = true;
+    });
+
+    const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+      || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+    let dicaFechada = false;
+    try { dicaFechada = localStorage.getItem("dica-ios-fechada") === "1"; } catch (e) {}
+    if (ehIOS && !instalado && !dicaFechada) {
+      document.getElementById("dica-ios").hidden = false;
+    }
+    document.getElementById("fechar-dica").addEventListener("click", () => {
+      document.getElementById("dica-ios").hidden = true;
+      try { localStorage.setItem("dica-ios-fechada", "1"); } catch (e) {}
+    });
+  </script>
+</body>
+</html>
