@@ -258,7 +258,6 @@ function mostrarInicio(eu) {
 // ---------- Metas ----------
 // Duas metas por mês: nº de treinos e km. Ficam no celular e, com URL_METAS, na planilha.
 const TIPOS = ["treinos", "km"];
-let graficoTipo = "treinos";   // qual meta o gráfico de evolução mostra
 
 const numOuNulo = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
 function normalizarMeta(m) {
@@ -372,10 +371,6 @@ $("cancelar").addEventListener("click", () => {
   delete $("meta-form").dataset.aberto;
   mostrar();
 });
-document.querySelectorAll("[data-grafico]").forEach((b) => b.addEventListener("click", () => {
-  graficoTipo = b.dataset.grafico;
-  mostrar();
-}));
 
 // Planilha de metas: envia o que foi salvo aqui e traz o que veio de outro celular
 async function enviarPendentes() {
@@ -447,7 +442,10 @@ function barraProgresso(pct, rotulo, classe = "barra") {
     "aria-valuenow": String(Math.min(100, pct)), "aria-label": rotulo }, fill);
 }
 
-function blocoProgresso(tipo, meta, feito, n, hoje) {
+// Um bloco por meta: número, barra, ritmo e, logo abaixo, o gráfico de evolução no mês
+function blocoProgresso(eu, mes, tipo, meta, n, hoje) {
+  const { porDia, acum } = serieDoMes(eu, mes, tipo);
+  const feito = acum[hoje];
   const pct = Math.round((feito / meta) * 100);
   let ic, texto;
   if (feito >= meta) {
@@ -462,29 +460,9 @@ function blocoProgresso(tipo, meta, feito, n, hoje) {
       ` Faltam ${fmtValor(falta, tipo)} ${unidade(falta, tipo)} em ${diasRest} ${diasRest === 1 ? "dia" : "dias"}.`];
   }
   const nome = tipo === "km" ? "Quilômetros" : "Treinos";
-  return el("div", { class: `bloco-meta t-${tipo}` },
-    el("div", { class: "bm-cab" }, el("span", { class: "ic-tipo" }, icone(ICONES[tipo])), el("h3", { class: "bm-rotulo", text: nome }), el("span", { class: "bm-pct", text: `${pct}%` })),
-    el("p", { class: "bm-num" }, el("strong", { text: fmtValor(feito, tipo) }), el("span", { text: ` de ${descrever(meta, tipo)}` })),
-    barraProgresso(pct, `Progresso da meta de ${nome.toLowerCase()}`),
-    el("p", { class: "status" }, icone(ic), el("span", {}, ...texto)));
-}
 
-function desenharAcompanhamento(eu, mes, meta) {
-  const n = diasNoMes(mes);
-  const hoje = Number(hojeISO().slice(8, 10));
-  const tipos = TIPOS.filter((t) => meta[t] !== null);
-  $("metas-prog").replaceChildren(...tipos.map((t) =>
-    blocoProgresso(t, meta[t], serieDoMes(eu, mes, t).acum[hoje], n, hoje)));
-
-  if (!tipos.includes(graficoTipo)) graficoTipo = tipos[0];
-  $("seg-grafico").hidden = tipos.length < 2;
-  document.querySelectorAll("[data-grafico]").forEach((b) =>
-    b.setAttribute("aria-selected", String(b.dataset.grafico === graficoTipo)));
-  const tipo = graficoTipo;
-  $("meta-acomp").className = `t-${tipo}`;
-  const { porDia, acum } = serieDoMes(eu, mes, tipo);
-  desenharGrafico($("grafico"), { n, acum, hoje, meta: { tipo, valor: meta[tipo] }, mes });
-
+  const grafico = el("div", { class: "grafico" });
+  desenharGrafico(grafico, { n, acum, hoje, meta: { tipo, valor: meta }, mes });
   const linhas = [];
   for (let d = 1; d <= n; d++) {
     if (!porDia[d]) continue;
@@ -494,8 +472,30 @@ function desenharAcompanhamento(eu, mes, meta) {
       el("td", { text: fmtValor(porDia[d], tipo) }),
       el("td", { text: fmtValor(acum[d], tipo) })));
   }
-  $("m-tabela").replaceChildren(...(linhas.length ? linhas
-    : [el("tr", {}, el("td", { colspan: "3", text: "Nenhuma corrida neste mês ainda." }))]));
+  if (!linhas.length) linhas.push(el("tr", {}, el("td", { colspan: "3", text: "Nenhuma corrida neste mês ainda." })));
+
+  return el("div", { class: `bloco-meta t-${tipo}` },
+    el("div", { class: "bm-cab" }, el("span", { class: "ic-tipo" }, icone(ICONES[tipo])), el("h3", { class: "bm-rotulo", text: nome }), el("span", { class: "bm-pct", text: `${pct}%` })),
+    el("p", { class: "bm-num" }, el("strong", { text: fmtValor(feito, tipo) }), el("span", { text: ` de ${descrever(meta, tipo)}` })),
+    barraProgresso(pct, `Progresso da meta de ${nome.toLowerCase()}`),
+    el("p", { class: "status" }, icone(ic), el("span", {}, ...texto)),
+    el("h4", { class: "sub", text: `Evolução de ${tipo === "km" ? "km" : "treinos"} no mês` }),
+    el("div", { class: "legenda", "aria-hidden": "true" },
+      el("span", {}, el("i", { class: "chave chave-real" }), "Realizado"),
+      el("span", {}, el("i", { class: "chave chave-meta" }), "Ritmo para bater a meta")),
+    grafico,
+    el("details", { class: "tabela" }, el("summary", { text: "Ver dias com corrida" }),
+      el("table", {},
+        el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Dia" }),
+          el("th", { scope: "col", text: "No dia" }), el("th", { scope: "col", text: "Acumulado" }))),
+        el("tbody", {}, ...linhas))));
+}
+
+function desenharAcompanhamento(eu, mes, meta) {
+  const n = diasNoMes(mes);
+  const hoje = Number(hojeISO().slice(8, 10));
+  $("metas-prog").replaceChildren(...TIPOS.filter((t) => meta[t] !== null).map((t) =>
+    blocoProgresso(eu, mes, t, meta[t], n, hoje)));
 }
 
 // Meses que terminaram: meta x realizado
@@ -530,7 +530,7 @@ function passoBonito(bruto) {
 }
 
 function desenharGrafico(cont, { n, acum, hoje, meta, mes }) {
-  const W = 320, H = 196, M = { e: 34, d: 14, t: 18, b: 26 };
+  const W = 320, H = 180, M = { e: 34, d: 14, t: 18, b: 26 };
   const iw = W - M.e - M.d, ih = H - M.t - M.b;
   const maior = Math.max(meta.valor, acum[hoje], 1);
   const passo = Math.max(meta.tipo === "km" ? 1 : 1, passoBonito(maior / 3));
@@ -806,6 +806,12 @@ function mostrarRanking(eu) {
     : "";
   $("atualizado-ranking").textContent = textoAtualizado();
   $("ver-minha").hidden = !(eu && eu.posicao);
+
+  // Totais de toda a assessoria (mesmas regras do ranking: só corridas, sem repetidos nem > 45 km)
+  let totTreinos = 0, totKm = 0;
+  for (const a of dados.atletas) for (const c of a.corridas || []) { totTreinos += 1; totKm += c[2]; }
+  $("tot-treinos").textContent = totTreinos.toLocaleString("pt-BR");
+  $("tot-km").textContent = fmtKm(totKm);
   montarPodio(ranqueados, eu);
   montarLista(ranqueados, eu);
 }

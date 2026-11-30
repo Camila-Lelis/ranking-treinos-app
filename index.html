@@ -71,28 +71,8 @@
         <h2 id="t-meta">Metas do mês</h2>
 
         <div id="meta-acomp" hidden>
+          <!-- Um bloco por meta: número, barra, ritmo e o gráfico de evolução logo abaixo -->
           <div class="metas-prog" id="metas-prog"></div>
-
-          <div class="sub-cab">
-            <h3 class="sub">Evolução no mês</h3>
-            <div class="seg seg-mini" id="seg-grafico" role="tablist" aria-label="Gráfico de evolução">
-              <button type="button" role="tab" data-grafico="treinos">Treinos</button>
-              <button type="button" role="tab" data-grafico="km">Km</button>
-            </div>
-          </div>
-          <div class="legenda" aria-hidden="true">
-            <span><i class="chave chave-real"></i>Realizado</span>
-            <span><i class="chave chave-meta"></i>Ritmo para bater a meta</span>
-          </div>
-          <div class="grafico" id="grafico"></div>
-          <details class="tabela">
-            <summary>Ver dias com corrida</summary>
-            <table>
-              <thead><tr><th scope="col">Dia</th><th scope="col">No dia</th><th scope="col">Acumulado</th></tr></thead>
-              <tbody id="m-tabela"></tbody>
-            </table>
-          </details>
-
           <button class="botao-sec" id="ajustar" type="button">Editar metas</button>
         </div>
 
@@ -170,6 +150,20 @@
     <section class="tela" id="tela-ranking" hidden aria-labelledby="t-rank">
       <h1 id="t-rank">Ranking geral</h1>
       <p class="info" id="periodo"></p>
+
+      <!-- Totais de toda a assessoria -->
+      <div class="totais" aria-label="Totais da assessoria">
+        <div class="total-card t-treinos">
+          <span class="ic-tipo" data-icone="treinos"></span>
+          <strong id="tot-treinos">–</strong>
+          <span>treinos de corrida</span>
+        </div>
+        <div class="total-card t-km">
+          <span class="ic-tipo" data-icone="km"></span>
+          <strong id="tot-km">–</strong>
+          <span>km corridos</span>
+        </div>
+      </div>
 
       <div class="podio" id="podio" aria-label="Pódio"></div>
       <div class="podio-grupo" id="podio-grupo" hidden></div>

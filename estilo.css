@@ -191,6 +191,9 @@ h2 { font-size: 1.1rem; margin: 0; letter-spacing: -0.01em; font-weight: 800; }
 }
 .bm-pct { font-size: 1.05rem; font-weight: 850; color: var(--tipo, var(--texto)); }
 .bloco-meta .status svg { color: var(--tipo, var(--amarelo)); }
+.bloco-meta .sub { margin: 18px 0 6px; font-size: 0.9rem; }
+.bloco-meta .tabela { margin-top: 6px; }
+.metas-prog + .botao-sec { margin-top: 4px; }
 .bm-num { margin: 2px 0 0; }
 .bm-num strong { font-size: 2.1rem; font-weight: 850; letter-spacing: -0.02em; }
 .bm-num span { color: var(--suave); font-weight: 600; }
@@ -345,6 +348,16 @@ select {
 .trilha svg { display: block; width: 100%; height: auto; }
 .selo-proximo .anel { transform-box: fill-box; transform-origin: center; animation: girar 14s linear infinite; }
 @keyframes girar { to { transform: rotate(360deg); } }
+
+/* Ranking — totais da assessoria */
+.totais { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.total-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0;
+  padding: 14px; border-radius: 18px; border: 1px solid var(--borda);
+  background: linear-gradient(155deg, var(--tipo-fundo), rgba(31, 27, 28, 0.94) 70%);
+}
+.total-card strong { margin-top: 10px; font-size: 1.7rem; font-weight: 850; line-height: 1.05; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.total-card > span:last-child { color: var(--suave); font-size: 0.82rem; font-weight: 650; }
 
 /* Ranking — pódio */
 .podio { display: grid; grid-template-columns: 1fr 1.15fr 1fr; align-items: end; gap: 8px; margin-top: 22px; }
