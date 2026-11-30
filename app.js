@@ -1,0 +1,885 @@
+"use strict";
+
+// Endereço do Apps Script da planilha de metas (metas_planilha/Codigo.gs no repositório
+// privado). Vazio = as metas ficam salvas só no celular de cada atleta.
+const URL_METAS = "";
+
+const $ = (id) => document.getElementById(id);
+const CHAVE_ATLETA = "atleta-id";        // atleta escolhido neste celular
+const CHAVE_ADIADO = "escolha-adiada";   // tocou em "Agora não"
+const CHAVE_METAS = "metas";             // { id: { "2026-11": { tipo, valor, enviada } } }
+const CHAVE_TRILHA = "trilha";           // aba de conquistas escolhida
+const LIMITES = { treinos: [1, 200], km: [1, 3000] };
+const PADRAO = { treinos: 12, km: 50 };
+
+// ---------- Utilidades ----------
+function ler(chave) { try { return localStorage.getItem(chave); } catch (e) { return null; } }
+function gravar(chave, valor) {
+  try { valor === null ? localStorage.removeItem(chave) : localStorage.setItem(chave, valor); } catch (e) {}
+}
+function lerJSON(chave, padrao) { try { return JSON.parse(ler(chave)) || padrao; } catch (e) { return padrao; } }
+
+const semAcento = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+const fmtKm = (n) => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const fmtNum = (n) => n.toLocaleString("pt-BR", { maximumFractionDigits: 1 });
+const fmtValor = (n, tipo) => (tipo === "km" ? fmtKm(n) : fmtNum(n));
+const unidade = (n, tipo) => (tipo === "km" ? "km" : n === 1 ? "treino" : "treinos");
+const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho",
+  "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const DIAS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+
+function el(tag, props = {}, ...filhos) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props)) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const f of filhos) if (f !== null && f !== undefined && f !== false) e.append(f);
+  return e;
+}
+const SVG_NS = "http://www.w3.org/2000/svg";
+function sv(tag, attrs = {}, ...filhos) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) if (v !== undefined && v !== null) e.setAttribute(k, v);
+  for (const f of filhos) if (f !== null && f !== undefined && f !== false) e.append(f);
+  return e;
+}
+function icone(caminho, viewBox = "0 0 24 24") {
+  const s = sv("svg", { viewBox, "aria-hidden": "true" });
+  s.innerHTML = caminho;   // só caminhos fixos deste arquivo, nunca dados
+  return s;
+}
+const ICONES = {
+  seta: '<path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  grupo: '<circle cx="9" cy="8" r="3.4" fill="currentColor"/><path d="M2.5 19.5c.4-3.6 3-5.8 6.5-5.8s6.1 2.2 6.5 5.8z" fill="currentColor"/><circle cx="16.8" cy="9" r="2.7" fill="currentColor" opacity=".7"/><path d="M15.3 13.9c.5-.1 1-.2 1.5-.2 2.8 0 4.8 1.8 5.2 4.8h-4.6c-.3-1.9-1-3.4-2.1-4.6z" fill="currentColor" opacity=".7"/>',
+  coroa: '<path d="M2 14 0 2l7 5 6-7 6 7 7-5-2 12z" fill="currentColor"/>',
+  trofeu: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3.5M8.5 20.5h7M9.5 17.5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
+  ok: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  atencao: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.3" fill="currentColor"/>',
+  medalha: '<circle cx="12" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.6 14 7 21.5l5-2.6 5 2.6-1.6-7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
+};
+
+function hojeISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+function somarMes(mes, n) {
+  let [a, m] = mes.split("-").map(Number);
+  m += n;
+  while (m > 12) { m -= 12; a += 1; }
+  while (m < 1) { m += 12; a -= 1; }
+  return `${a}-${String(m).padStart(2, "0")}`;
+}
+function nomeMes(mes, comAno = false) {
+  const [a, m] = mes.split("-").map(Number);
+  return MESES[m - 1] + (comAno ? ` de ${a}` : "");
+}
+function diasNoMes(mes) { const [a, m] = mes.split("-").map(Number); return new Date(a, m, 0).getDate(); }
+function dataBR(iso) { const [a, m, d] = iso.slice(0, 10).split("-"); return `${d}/${m}/${a}`; }
+function diaSemana(iso) { const [a, m, d] = iso.split("-").map(Number); return DIAS[new Date(a, m - 1, d).getDay()]; }
+function iniciais(nome) {
+  const p = nome.replace(/\(.*?\)/g, "").split(/\s+/)
+    .filter((x) => x && !/^(da|de|do|das|dos|e|di)$/i.test(x));
+  return ((p[0] || "?")[0] + ((p[1] || "")[0] || "")).toUpperCase();
+}
+function textoAtualizado() {
+  return dados && dados.atualizado_em
+    ? `Atualizado em ${dataBR(dados.atualizado_em)} às ${dados.atualizado_em.slice(11, 16)}` : "";
+}
+
+let avisoTimer = null;
+function aviso(texto) {
+  const a = $("aviso-rapido");
+  a.textContent = texto;
+  a.hidden = false;
+  clearTimeout(avisoTimer);
+  avisoTimer = setTimeout(() => { a.hidden = true; }, 2600);
+}
+
+// ---------- Estado ----------
+let dados = null;
+let escolhendo = false;      // tela "Quem é você?" aberta por "Trocar"
+let editandoMeta = false;    // formulário aberto por "Ajustar meta"
+let trilhaAtual = ler(CHAVE_TRILHA) === "km" ? "km" : "treinos";
+let grupoAberto = null;      // posição do pódio com a lista de empatados aberta
+const abertos = new Set();   // atletas com o detalhe aberto no ranking
+const ABAS = ["inicio", "conquistas", "ranking"];
+
+function atletaEscolhido() {
+  const id = ler(CHAVE_ATLETA);
+  return id && dados ? dados.atletas.find((a) => a.id === id) || null : null;
+}
+function abaAtual() { const h = location.hash.slice(1); return ABAS.includes(h) ? h : "inicio"; }
+
+function mostrar() {
+  if (!dados) return;
+  const eu = atletaEscolhido();
+  if (!eu && ler(CHAVE_ATLETA)) gravar(CHAVE_ATLETA, null);   // atleta saiu da lista
+  const telaEscolha = escolhendo || (!eu && ler(CHAVE_ADIADO) !== "1");
+
+  $("estado").hidden = true;
+  $("tela-escolha").hidden = !telaEscolha;
+  document.body.classList.toggle("travado", telaEscolha);
+  if (telaEscolha) {
+    $("pular").textContent = eu ? "Voltar" : "Agora não, só ver o ranking";
+    filtrarOpcoes();
+  }
+
+  $("avatar").hidden = !eu;
+  if (eu) {
+    $("avatar").textContent = iniciais(eu.nome);
+    $("avatar").setAttribute("aria-label", `Trocar atleta (agora: ${eu.nome})`);
+  }
+
+  const aba = abaAtual();
+  for (const a of ABAS) $(`tela-${a}`).hidden = a !== aba;
+  document.querySelectorAll(".abas a").forEach((l) => {
+    if (l.dataset.aba === aba) l.setAttribute("aria-current", "page");
+    else l.removeAttribute("aria-current");
+  });
+  if (aba === "inicio") mostrarInicio(eu);
+  else if (aba === "conquistas") mostrarConquistas(eu);
+  else mostrarRanking(eu);
+}
+
+window.addEventListener("hashchange", () => { mostrar(); window.scrollTo(0, 0); });
+
+// ---------- Escolha do nome ----------
+function filtrarOpcoes() {
+  const termo = semAcento($("busca").value.trim());
+  const nomes = dados.atletas
+    .filter((a) => !termo || semAcento(a.nome).includes(termo))
+    .sort((x, y) => semAcento(x.nome).localeCompare(semAcento(y.nome)));
+  $("opcoes").replaceChildren(...nomes.map((a) =>
+    el("li", {}, el("button", { type: "button", text: a.nome, onclick: () => escolher(a.id) }))));
+  $("sem-resultado").hidden = nomes.length > 0;
+}
+
+function escolher(id) {
+  gravar(CHAVE_ATLETA, id);
+  gravar(CHAVE_ADIADO, null);
+  escolhendo = false;
+  editandoMeta = false;
+  delete $("meta-form").dataset.aberto;
+  $("busca").value = "";
+  mostrar();
+  window.scrollTo(0, 0);
+  baixarMetas(id);
+}
+
+function abrirEscolha() {
+  escolhendo = true;
+  mostrar();
+  $("tela-escolha").scrollTop = 0;
+}
+
+$("busca").addEventListener("input", filtrarOpcoes);
+$("pular").addEventListener("click", () => {
+  if (!atletaEscolhido()) gravar(CHAVE_ADIADO, "1");
+  escolhendo = false;
+  $("busca").value = "";
+  mostrar();
+});
+$("avatar").addEventListener("click", abrirEscolha);
+document.addEventListener("click", (e) => {
+  if (e.target.closest("[data-acao='escolher']")) abrirEscolha();
+});
+
+// ---------- Início ----------
+function mostrarInicio(eu) {
+  $("cta-escolher").hidden = !!eu;
+  $("hero").hidden = !eu;
+  $("meta").hidden = !eu;
+  $("atualizado-inicio").textContent = textoAtualizado();
+  if (!eu) return;
+
+  $("ola").textContent = `Olá, ${eu.nome}`;
+  if (eu.posicao) {
+    const empatados = dados.atletas.filter((a) => a.posicao === eu.posicao).length - 1;
+    $("v-pos").textContent = `${eu.posicao}º`;
+    $("r-pos1").textContent = "lugar no ranking";
+    $("r-pos2").textContent = empatados
+      ? `empatado com ${empatados} ${empatados === 1 ? "atleta" : "atletas"}`
+      : `entre ${dados.atletas_com_corrida} atletas`;
+  } else {
+    $("v-pos").textContent = "–";
+    $("r-pos1").textContent = "ainda sem corridas";
+    $("r-pos2").textContent = "a primeira já te coloca no ranking";
+  }
+  $("v-treinos").textContent = eu.treinos;
+  $("r-treinos").textContent = eu.treinos === 1 ? "corrida" : "corridas";
+  $("v-km").textContent = fmtKm(eu.km);
+  mostrarMeta(eu);
+}
+
+// ---------- Metas ----------
+function todasMetas() { return lerJSON(CHAVE_METAS, {}); }
+function metasDo(id) { return todasMetas()[id] || {}; }
+function gravarMetaLocal(id, mes, meta) {
+  const t = todasMetas();
+  (t[id] = t[id] || {})[mes] = meta;
+  gravar(CHAVE_METAS, JSON.stringify(t));
+}
+const descreverMeta = (m) => `${fmtNum(m.valor)} ${unidade(m.valor, m.tipo)}`;
+const mesAtual = () => hojeISO().slice(0, 7);
+
+function mostrarMeta(eu) {
+  const mes = mesAtual();
+  const metas = metasDo(eu.id);
+  const meta = metas[mes];
+  const proxMes = somarMes(mes, 1);
+  const prox = metas[proxMes];
+
+  $("t-meta").textContent = `Meta de ${nomeMes(mes)}`;
+  $("meta-tag").hidden = !meta;
+  if (meta) $("meta-tag").textContent = descreverMeta(meta);
+  $("meta-proxima").hidden = !prox;
+  if (prox) $("meta-proxima").textContent = `Meta de ${nomeMes(proxMes)} já definida: ${descreverMeta(prox)}.`;
+
+  const formAberto = editandoMeta || !meta;
+  $("meta-acomp").hidden = formAberto;
+  $("meta-form").hidden = !formAberto;
+  if (formAberto) {
+    if (!$("meta-form").dataset.aberto) abrirForm(eu, mes);
+    $("cancelar").hidden = !meta;
+    $("form-info").textContent = meta
+      ? "Ajuste o tipo ou o valor da sua meta."
+      : "Defina quantos treinos ou quantos km você quer fazer no mês. Contam só as corridas, como no ranking. Cada mês pode ter uma meta diferente.";
+  } else {
+    delete $("meta-form").dataset.aberto;
+    desenharAcompanhamento(eu, mes, meta);
+  }
+}
+
+function tipoDoForm() { return document.querySelector("input[name='tipo']:checked").value; }
+function marcarTipo(tipo) {
+  document.querySelector(`input[name='tipo'][value='${tipo}']`).checked = true;
+  $("f-unidade").textContent = tipo === "km" ? "km" : "treinos";
+}
+
+function preencherForm(eu, mes) {
+  const metas = metasDo(eu.id);
+  const base = metas[mes] || metas[somarMes(mes, -1)] || metas[somarMes(mes, 1)];
+  const tipo = base ? base.tipo : "treinos";
+  marcarTipo(tipo);
+  $("f-valor").value = base ? base.valor : PADRAO[tipo];
+}
+
+function abrirForm(eu, mes) {
+  const atual = mesAtual();
+  $("f-mes").replaceChildren(...[atual, somarMes(atual, 1)].map((m) =>
+    el("option", { value: m, text: cap(nomeMes(m, true)) })));
+  $("f-mes").value = mes;
+  preencherForm(eu, mes);
+  $("f-erro").hidden = true;
+  $("meta-form").dataset.aberto = "1";
+}
+
+document.querySelectorAll("input[name='tipo']").forEach((r) => r.addEventListener("change", () => {
+  const tipo = tipoDoForm();
+  const outro = tipo === "km" ? "treinos" : "km";
+  marcarTipo(tipo);
+  if (Number($("f-valor").value) === PADRAO[outro] || !$("f-valor").value) $("f-valor").value = PADRAO[tipo];
+}));
+$("f-mes").addEventListener("change", () => {
+  const eu = atletaEscolhido();
+  if (eu) preencherForm(eu, $("f-mes").value);
+});
+document.querySelectorAll("[data-passo]").forEach((b) => b.addEventListener("click", () => {
+  const tipo = tipoDoForm();
+  const passo = (tipo === "km" ? 5 : 1) * Number(b.dataset.passo);
+  const [min, max] = LIMITES[tipo];
+  const atual = Math.round(Number($("f-valor").value) || 0);
+  $("f-valor").value = Math.min(max, Math.max(min, atual + passo));
+}));
+
+$("meta-form").addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const eu = atletaEscolhido();
+  if (!eu) return;
+  const tipo = tipoDoForm();
+  const valor = Number($("f-valor").value);
+  const [min, max] = LIMITES[tipo];
+  if (!Number.isInteger(valor) || valor < min || valor > max) {
+    $("f-erro").textContent = `Digite um número inteiro entre ${min} e ${max}.`;
+    $("f-erro").hidden = false;
+    return;
+  }
+  const mes = $("f-mes").value;
+  gravarMetaLocal(eu.id, mes, { tipo, valor, enviada: false });
+  editandoMeta = false;
+  delete $("meta-form").dataset.aberto;
+  mostrar();
+  aviso(`Meta de ${nomeMes(mes)} salva!`);
+  enviarPendentes();
+});
+
+$("ajustar").addEventListener("click", () => {
+  const eu = atletaEscolhido();
+  if (!eu) return;
+  editandoMeta = true;
+  abrirForm(eu, mesAtual());
+  mostrar();
+  $("meta").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("cancelar").addEventListener("click", () => {
+  editandoMeta = false;
+  delete $("meta-form").dataset.aberto;
+  mostrar();
+});
+
+// Planilha de metas (opcional): envia o que foi salvo aqui e traz o que veio de outro celular
+async function enviarPendentes() {
+  if (!URL_METAS) return;
+  const todas = todasMetas();
+  for (const [id, meses] of Object.entries(todas)) {
+    for (const [mes, m] of Object.entries(meses)) {
+      if (m.enviada) continue;
+      try {
+        const resp = await fetch(URL_METAS, {
+          method: "POST",
+          body: JSON.stringify({ id, mes, tipo: m.tipo, valor: m.valor }),
+        });
+        const res = await resp.json();
+        if (!res.ok) continue;
+        const atual = todasMetas();
+        const agora = atual[id] && atual[id][mes];
+        if (agora && agora.tipo === m.tipo && agora.valor === m.valor) {
+          agora.enviada = true;
+          gravar(CHAVE_METAS, JSON.stringify(atual));
+        }
+      } catch (e) { /* sem internet: tenta de novo na próxima abertura */ }
+    }
+  }
+}
+
+async function baixarMetas(id) {
+  if (!URL_METAS || !id) return;
+  try {
+    const resp = await fetch(`${URL_METAS}?id=${encodeURIComponent(id)}`);
+    const res = await resp.json();
+    if (!res.ok || !Array.isArray(res.metas)) return;
+    const todas = todasMetas();
+    const minhas = (todas[id] = todas[id] || {});
+    let mudou = false;
+    for (const m of res.metas) {
+      const valor = Number(m.valor);
+      if (!/^\d{4}-\d{2}$/.test(m.mes) || !LIMITES[m.tipo] || !Number.isFinite(valor)) continue;
+      const local = minhas[m.mes];
+      if (local && !local.enviada) continue;   // mudança feita aqui e ainda não enviada vale mais
+      if (!local || local.tipo !== m.tipo || local.valor !== valor) {
+        minhas[m.mes] = { tipo: m.tipo, valor, enviada: true };
+        mudou = true;
+      }
+    }
+    if (mudou) {
+      gravar(CHAVE_METAS, JSON.stringify(todas));
+      if (!editandoMeta && !$("meta-form").dataset.aberto) mostrar();
+    }
+  } catch (e) { /* sem internet: fica com as metas deste celular */ }
+}
+
+// ---------- Acompanhamento da meta ----------
+function serieDoMes(eu, mes, tipo) {
+  const n = diasNoMes(mes);
+  const porDia = new Array(n + 1).fill(0);
+  for (const [data, , km] of eu.corridas || []) {
+    if (data.startsWith(mes)) porDia[Number(data.slice(8, 10))] += tipo === "km" ? km : 1;
+  }
+  const acum = [0];
+  for (let d = 1; d <= n; d++) acum[d] = acum[d - 1] + porDia[d];
+  return { n, porDia, acum };
+}
+
+function desenharAcompanhamento(eu, mes, meta) {
+  const { n, porDia, acum } = serieDoMes(eu, mes, meta.tipo);
+  const hoje = Number(hojeISO().slice(8, 10));
+  const feito = acum[hoje];
+  const pct = Math.round((feito / meta.valor) * 100);
+
+  $("m-feito").textContent = fmtValor(feito, meta.tipo);
+  $("m-de").textContent = `de ${descreverMeta(meta)}`;
+  $("m-pct").textContent = `${pct}%`;
+  $("m-barra").setAttribute("aria-valuenow", Math.min(100, pct));
+  requestAnimationFrame(() => { $("m-barra-fill").style.width = `${Math.min(100, pct)}%`; });
+
+  let ic, texto;
+  if (feito >= meta.valor) {
+    ic = ICONES.trofeu;
+    texto = [el("strong", { text: "Meta batida!" }), " Parabéns. Tudo o que vier agora é bônus."];
+  } else {
+    const falta = meta.valor - feito;
+    const diasRest = n - hoje + 1;
+    const esperado = (meta.valor * hoje) / n;
+    const noRitmo = feito >= esperado;
+    ic = noRitmo ? ICONES.ok : ICONES.atencao;
+    texto = [
+      el("strong", { text: noRitmo ? "Você está no ritmo." : "Abaixo do ritmo." }),
+      ` Faltam ${fmtValor(falta, meta.tipo)} ${unidade(falta, meta.tipo)} em ${diasRest} ${diasRest === 1 ? "dia" : "dias"}`,
+      noRitmo ? "." : ` (o esperado até hoje era ${fmtValor(Math.ceil(esperado * 10) / 10, meta.tipo)} ${unidade(2, meta.tipo)}).`,
+    ];
+  }
+  $("m-status").replaceChildren(icone(ic), el("span", {}, ...texto));
+
+  desenharGrafico($("grafico"), { n, acum, hoje, meta, mes });
+
+  const linhas = [];
+  for (let d = 1; d <= n; d++) {
+    if (!porDia[d]) continue;
+    const iso = `${mes}-${String(d).padStart(2, "0")}`;
+    linhas.push(el("tr", {},
+      el("td", { text: `${dataBR(iso).slice(0, 5)} (${diaSemana(iso)})` }),
+      el("td", { text: fmtValor(porDia[d], meta.tipo) }),
+      el("td", { text: fmtValor(acum[d], meta.tipo) })));
+  }
+  $("m-tabela").replaceChildren(...(linhas.length ? linhas
+    : [el("tr", {}, el("td", { colspan: "3", text: "Nenhuma corrida neste mês ainda." }))]));
+}
+
+function passoBonito(bruto) {
+  const p = Math.pow(10, Math.floor(Math.log10(Math.max(bruto, 1e-9))));
+  const f = bruto / p;
+  return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
+}
+
+function desenharGrafico(cont, { n, acum, hoje, meta, mes }) {
+  const W = 320, H = 196, M = { e: 34, d: 14, t: 18, b: 26 };
+  const iw = W - M.e - M.d, ih = H - M.t - M.b;
+  const maior = Math.max(meta.valor, acum[hoje], 1);
+  const passo = Math.max(meta.tipo === "km" ? 1 : 1, passoBonito(maior / 3));
+  const ymax = Math.ceil((maior * 1.04) / passo) * passo;
+  const x = (d) => M.e + (d / n) * iw;
+  const y = (v) => M.t + ih - (v / ymax) * ih;
+  const fmt = (v) => fmtValor(v, meta.tipo);
+
+  const svg = sv("svg", {
+    viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0",
+    "aria-label": `Evolução em ${nomeMes(mes)}: ${fmt(acum[hoje])} de ${descreverMeta(meta)} até o dia ${hoje}. `
+      + "Use as setas para ver cada dia.",
+  });
+
+  for (let v = 0; v <= ymax + 1e-9; v += passo) {
+    svg.append(sv("line", { x1: M.e, x2: W - M.d, y1: y(v), y2: y(v), stroke: "var(--grade)", "stroke-width": 1 }));
+    svg.append(sv("text", { x: M.e - 7, y: y(v) + 3.5, "text-anchor": "end", fill: "var(--suave)",
+      "font-size": 10, style: "font-variant-numeric: tabular-nums" }, fmtNum(v)));
+  }
+  const marcas = [1, 8, 15, 22, n];
+  const mesCurto = nomeMes(mes).slice(0, 3);
+  for (const d of marcas) {
+    svg.append(sv("text", { x: x(d), y: H - 7, "text-anchor": d === n ? "end" : "middle", fill: "var(--suave)",
+      "font-size": 10 }, d === 1 ? `1 ${mesCurto}` : String(d)));
+  }
+
+  // Ritmo para bater a meta (linha de referência, tracejada)
+  svg.append(sv("line", { x1: x(0), y1: y(0), x2: x(n), y2: y(meta.valor),
+    stroke: "var(--meta-linha)", "stroke-width": 2, "stroke-dasharray": "5 5", "stroke-linecap": "round" }));
+  svg.append(sv("text", { x: x(n), y: y(meta.valor) - 8, "text-anchor": "end", fill: "var(--suave)",
+    "font-size": 10.5, "font-weight": 700 }, `Meta ${fmtNum(meta.valor)}`));
+
+  // Realizado (acumulado até hoje)
+  const pts = [];
+  for (let d = 0; d <= hoje; d++) pts.push(`${x(d).toFixed(1)},${y(acum[d]).toFixed(1)}`);
+  svg.append(sv("path", { d: `M${pts.join("L")}L${x(hoje).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z`,
+    fill: "var(--amarelo)", "fill-opacity": 0.1 }));
+  svg.append(sv("polyline", { points: pts.join(" "), fill: "none", stroke: "var(--amarelo)",
+    "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
+  const fx = x(hoje), fy = y(acum[hoje]);
+  svg.append(sv("circle", { cx: fx, cy: fy, r: 4.5, fill: "var(--amarelo)", stroke: "#231f20", "stroke-width": 2 }));
+  // Valor de hoje: abaixo do ponto quando a linha da meta passa por cima (atrasado), senão acima
+  const atrasado = acum[hoje] < (meta.valor * hoje) / n;
+  const direita = fx > W - 60;
+  svg.append(sv("text", { x: direita ? fx - 9 : fx + 9, y: atrasado ? fy + 19 : fy - 10,
+    "text-anchor": direita ? "end" : "start", fill: "var(--texto)", "font-size": 12, "font-weight": 800 },
+  fmt(acum[hoje])));
+
+  // Camada de leitura: linha vertical que acompanha o dedo/mouse + caixa com os valores
+  const guia = sv("line", { y1: M.t, y2: M.t + ih, stroke: "rgba(255,255,255,.35)", "stroke-width": 1, visibility: "hidden" });
+  const ponto = sv("circle", { r: 4.5, fill: "var(--amarelo)", stroke: "#231f20", "stroke-width": 2, visibility: "hidden" });
+  svg.append(guia, ponto);
+  const dica = el("div", { class: "dica", hidden: true });
+  let diaAtivo = null;
+
+  function mostrarDia(d) {
+    d = Math.max(1, Math.min(n, d));
+    diaAtivo = d;
+    guia.setAttribute("x1", x(d)); guia.setAttribute("x2", x(d));
+    guia.setAttribute("visibility", "visible");
+    const ideal = (meta.valor * d) / n;
+    const linhas = [el("div", { class: "dica-titulo", text: `${d} de ${nomeMes(mes)}` })];
+    if (d <= hoje) {
+      ponto.setAttribute("cx", x(d)); ponto.setAttribute("cy", y(acum[d]));
+      ponto.setAttribute("visibility", "visible");
+      linhas.push(el("div", { class: "dica-linha" }, el("i", { class: "chave chave-real" }),
+        el("strong", { text: fmt(acum[d]) }), el("span", { text: `${unidade(acum[d], meta.tipo)} realizado` })));
+    } else {
+      ponto.setAttribute("visibility", "hidden");
+    }
+    const idealR = Math.round(ideal * 10) / 10;
+    linhas.push(el("div", { class: "dica-linha" }, el("i", { class: "chave chave-meta" }),
+      el("strong", { text: fmt(idealR) }), el("span", { text: `${unidade(idealR, meta.tipo)} no ritmo da meta` })));
+    dica.replaceChildren(...linhas);
+    dica.hidden = false;
+    const larg = cont.clientWidth, esc = larg / W;
+    const topo = Math.min(y(d <= hoje ? acum[d] : ideal), y(ideal)) * esc;
+    const caixa = dica.offsetWidth;
+    let esq = x(d) * esc + 12;
+    if (esq + caixa > larg) esq = x(d) * esc - caixa - 12;
+    dica.style.left = `${Math.max(0, esq)}px`;
+    dica.style.top = `${Math.max(0, topo - 20)}px`;
+  }
+  function esconder() {
+    diaAtivo = null;
+    dica.hidden = true;
+    guia.setAttribute("visibility", "hidden");
+    ponto.setAttribute("visibility", "hidden");
+  }
+  function diaDoPonteiro(e) {
+    const r = svg.getBoundingClientRect();
+    const px = ((e.clientX - r.left) / r.width) * W;
+    return Math.round(((px - M.e) / iw) * n);
+  }
+  svg.addEventListener("pointermove", (e) => mostrarDia(diaDoPonteiro(e)));
+  svg.addEventListener("pointerdown", (e) => mostrarDia(diaDoPonteiro(e)));
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") esconder(); });
+  // Foco pelo teclado (Tab) mostra o dia de hoje; no toque, vale o dia tocado
+  svg.addEventListener("focus", () => { if (svg.matches(":focus-visible")) mostrarDia(hoje); });
+  svg.addEventListener("blur", esconder);
+  cont.esconderDica = esconder;
+  svg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      mostrarDia((diaAtivo || hoje) + (e.key === "ArrowRight" ? 1 : -1));
+    } else if (e.key === "Escape") esconder();
+  });
+  cont.replaceChildren(svg, dica);
+}
+// Toque fora do gráfico esconde a caixa de valores (no celular ela fica até tocar fora)
+document.addEventListener("pointerdown", (e) => {
+  if (!e.target.closest(".grafico")) document.querySelectorAll(".grafico").forEach((g) => g.esconderDica && g.esconderDica());
+});
+
+// ---------- Conquistas ----------
+const SELOS = {
+  treinos: [
+    [1, "Primeira corrida"], [5, "Aquecendo"], [10, "Pegando ritmo"], [20, "Constância"],
+    [30, "Disciplina"], [50, "Meio centenário"], [75, "Imparável"], [100, "Centenário"],
+    [150, "Elite"], [200, "Lenda"], [250, "Inabalável"], [300, "Hall da fama"],
+  ],
+  km: [
+    [10, "Primeiros 10 km"], [21, "Meia maratona"], [42, "Maratona"], [75, "Ultra"],
+    [100, "Centena"], [200, "Estradeiro"], [300, "Desbravador"], [500, "Meio milhar"],
+    [750, "Incansável"], [1000, "Mil km"], [1500, "Lendário"], [2000, "Sem limites"],
+  ],
+};
+// Cores vivas dos selos conquistados: [base, brilho, cor do número]
+const CORES = [
+  ["#ffcc2a", "#ffe58a", "#1a1617"], ["#ff9f1c", "#ffc978", "#1a1617"], ["#ff6b35", "#ffa47f", "#1a1617"],
+  ["#f43f5e", "#ff8da0", "#ffffff"], ["#ec4899", "#f7a2cf", "#ffffff"], ["#c026d3", "#e58cf0", "#ffffff"],
+  ["#8b5cf6", "#c0a6ff", "#ffffff"], ["#4f6bff", "#a0b0ff", "#ffffff"], ["#0ea5e9", "#7dd6fb", "#1a1617"],
+  ["#14b8a6", "#7ae7d9", "#1a1617"], ["#22c55e", "#8ceab0", "#1a1617"], ["#a3e635", "#d4f59a", "#1a1617"],
+];
+
+document.querySelectorAll("[data-trilha]").forEach((b) => b.addEventListener("click", () => {
+  trilhaAtual = b.dataset.trilha;
+  gravar(CHAVE_TRILHA, trilhaAtual);
+  mostrar();
+}));
+
+function mostrarConquistas(eu) {
+  const tipo = trilhaAtual;
+  document.querySelectorAll("[data-trilha]").forEach((b) =>
+    b.setAttribute("aria-selected", String(b.dataset.trilha === tipo)));
+  $("trilha").setAttribute("aria-labelledby", `aba-${tipo}`);
+
+  const valor = eu ? (tipo === "km" ? eu.km : eu.treinos) : 0;
+  const selos = SELOS[tipo];
+  const feitos = selos.filter(([v]) => valor >= v).length;
+  const nomeTipo = tipo === "km" ? "quilômetros" : "treinos";
+  $("conq-cta").hidden = !!eu;
+  $("conq-resumo").textContent = eu
+    ? `Você conquistou ${feitos} de ${selos.length} selos de ${nomeTipo}. Os selos contam todas as suas corridas.`
+    : "Escolha seu nome para ver quais selos você já conquistou.";
+
+  const idxProx = selos.findIndex(([v]) => valor < v);
+  const card = $("conq-proximo");
+  card.hidden = !eu;
+  if (eu) {
+    if (idxProx < 0) {
+      card.replaceChildren(el("div", { class: "proximo-icone" }, icone(ICONES.trofeu)),
+        el("span", { class: "proximo-rotulo", text: "Trilha completa" }),
+        el("span", { class: "proximo-titulo", text: `Você conquistou todos os selos de ${nomeTipo}!` }));
+    } else {
+      const [alvo, nome] = selos[idxProx];
+      const falta = alvo - valor;
+      const fill = el("span");
+      fill.style.width = `${Math.min(100, (valor / alvo) * 100)}%`;
+      card.replaceChildren(
+        el("div", { class: "proximo-icone" }, icone(ICONES.medalha)),
+        el("span", { class: "proximo-rotulo", text: "Próximo selo" }),
+        el("span", { class: "proximo-titulo", text: `${fmtNum(alvo)} ${unidade(alvo, tipo)} · ${nome}` }),
+        el("div", { class: "barra", role: "progressbar", "aria-valuemin": "0", "aria-valuemax": String(alvo),
+          "aria-valuenow": String(valor), "aria-label": "Progresso até o próximo selo" }, fill),
+        el("p", { class: "proximo-texto",
+          text: `${fmtValor(valor, tipo)} de ${fmtNum(alvo)} · faltam ${fmtValor(falta, tipo)} ${unidade(falta, tipo)}` }));
+    }
+  }
+
+  desenharTrilha($("trilha"), selos, valor, tipo, eu ? idxProx : -1);
+  $("trilha-lista").replaceChildren(...selos.map(([v, nome]) =>
+    el("li", { text: `${fmtNum(v)} ${unidade(v, tipo)}, ${nome}: ${valor >= v ? "conquistado" : "ainda não conquistado"}` })));
+}
+
+function desenharTrilha(cont, selos, valor, tipo, idxProx) {
+  const W = 360, ESP = 132, TOPO = 66;
+  const DESVIO = [0, 86, 0, -86];
+  const pos = selos.map((_, i) => [W / 2 + DESVIO[i % 4], TOPO + i * ESP]);
+  const H = TOPO + (selos.length - 1) * ESP + 96;
+  const svg = sv("svg", { viewBox: `0 0 ${W} ${H}`, "aria-hidden": "true" });
+
+  const defs = sv("defs");
+  defs.innerHTML =
+    '<filter id="fosco" color-interpolation-filters="sRGB"><feColorMatrix type="saturate" values="0"/>'
+    + '<feComponentTransfer><feFuncR type="linear" slope=".42" intercept=".06"/><feFuncG type="linear" slope=".42" intercept=".06"/>'
+    + '<feFuncB type="linear" slope=".42" intercept=".06"/></feComponentTransfer></filter>'
+    + '<filter id="sombra" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity=".45"/></filter>';
+  selos.forEach((_, i) => {
+    const [base, brilho] = CORES[i % CORES.length];
+    defs.insertAdjacentHTML("beforeend",
+      `<radialGradient id="g-${tipo}-${i}" cx="35%" cy="28%" r="80%"><stop offset="0" stop-color="${brilho}"/><stop offset="1" stop-color="${base}"/></radialGradient>`);
+  });
+  svg.append(defs);
+
+  // Caminho: curvas entre os selos; a parte já percorrida fica amarela
+  const curva = (a, b) => [a, [a[0], a[1] + ESP * 0.55], [b[0], b[1] - ESP * 0.55], b];
+  const ponto = (c, t) => {   // ponto da curva de Bézier e as duas metades (de Casteljau)
+    const l = (p, q) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+    const [p0, p1, p2, p3] = c;
+    const a = l(p0, p1), b = l(p1, p2), d = l(p2, p3), e = l(a, b), f = l(b, d), g = l(e, f);
+    return [p0, a, e, g];
+  };
+  const caminho = (c) => `M${c[0]}C${c[1]} ${c[2]} ${c[3]}`;
+  for (let i = 0; i < selos.length - 1; i++) {
+    const c = curva(pos[i], pos[i + 1]);
+    svg.append(sv("path", { d: caminho(c), fill: "none", stroke: "#3a3435", "stroke-width": 7,
+      "stroke-linecap": "round", "stroke-dasharray": "1 13" }));
+    const ini = selos[i][0], fim = selos[i + 1][0];
+    if (valor > ini) {
+      const t = Math.min(1, (valor - ini) / (fim - ini));
+      svg.append(sv("path", { d: caminho(t >= 1 ? c : ponto(c, t)), fill: "none", stroke: "var(--amarelo)",
+        "stroke-width": 7, "stroke-linecap": "round" }));
+    }
+  }
+
+  selos.forEach(([v, nome], i) => {
+    const [cx, cy] = pos[i];
+    const ganho = valor >= v;
+    const [, , corTexto] = CORES[i % CORES.length];
+    const g = sv("g", { transform: `translate(${cx} ${cy})`, class: i === idxProx ? "selo-proximo" : null });
+    if (i === idxProx) {
+      g.append(sv("circle", { class: "anel", r: 45, fill: "none", stroke: "var(--amarelo)", "stroke-width": 2,
+        "stroke-dasharray": "6 6", opacity: 0.8 }));
+    }
+    const medalha = sv("g", { filter: ganho ? "url(#sombra)" : "url(#fosco)", opacity: ganho ? 1 : 0.9 });
+    const fita = (s) => {
+      const d = `M${s * 10} 22 L${s * 22} 56 L${s * 13} 51 L${s * 6} 60 L${s * -2} 28 Z`;
+      return sv("g", {}, sv("path", { d, fill: CORES[i % CORES.length][0] }),
+        sv("path", { d, fill: "#000", "fill-opacity": 0.25 }));
+    };
+    medalha.append(fita(-1), fita(1),
+      sv("circle", { r: 36, fill: `url(#g-${tipo}-${i})` }),
+      sv("circle", { r: 29.5, fill: "none", stroke: corTexto === "#ffffff" ? "rgba(255,255,255,.5)" : "rgba(26,22,23,.22)",
+        "stroke-width": 1.6 }),
+      sv("text", { y: 5, "text-anchor": "middle", fill: corTexto, "font-size": String(v).length >= 4 ? 17 : String(v).length === 3 ? 20 : 24,
+        "font-weight": 900, "letter-spacing": "-0.5" }, fmtNum(v)),
+      sv("text", { y: 18, "text-anchor": "middle", fill: corTexto, "font-size": 7.5, "font-weight": 800,
+        "letter-spacing": 1.2 }, tipo === "km" ? "KM" : v === 1 ? "TREINO" : "TREINOS"));
+    g.append(medalha);
+    if (!ganho) {
+      const cadeado = sv("g", { transform: "translate(25 -25)" });
+      cadeado.append(sv("circle", { r: 11, fill: "#2a2526", stroke: "var(--fundo)", "stroke-width": 2.5 }),
+        sv("rect", { x: -4.5, y: -1.5, width: 9, height: 7, rx: 1.5, fill: "#8a8381" }),
+        sv("path", { d: "M-2.6 -1.5v-2.2a2.6 2.6 0 0 1 5.2 0v2.2", fill: "none", stroke: "#8a8381", "stroke-width": 1.6 }));
+      g.append(cadeado);
+    }
+    g.append(sv("text", { y: 77, "text-anchor": "middle", fill: ganho ? "var(--texto)" : "var(--apagado)",
+      "font-size": 12.5, "font-weight": 750, stroke: "var(--fundo)", "stroke-width": 5,
+      "stroke-linejoin": "round", "paint-order": "stroke" }, nome));
+    svg.append(g);
+  });
+  cont.replaceChildren(svg);
+}
+
+// ---------- Ranking ----------
+function mostrarRanking(eu) {
+  const ranqueados = dados.atletas.filter((a) => a.treinos > 0);
+  $("periodo").textContent = dados.inicio
+    ? `Total de corridas de ${dataBR(dados.inicio)} a ${dataBR(dados.fim)} · ${ranqueados.length} atletas`
+    : "";
+  $("atualizado-ranking").textContent = textoAtualizado();
+  $("ver-minha").hidden = !(eu && eu.posicao);
+  montarPodio(ranqueados, eu);
+  montarLista(ranqueados, eu);
+}
+
+const textoCorridas = (n) => `${n} ${n === 1 ? "corrida" : "corridas"}`;
+
+function montarPodio(ranqueados, eu) {
+  const grupos = { 1: [], 2: [], 3: [] };
+  for (const a of ranqueados) if (grupos[a.posicao]) grupos[a.posicao].push(a);
+  if (grupoAberto && grupos[grupoAberto].length < 2) grupoAberto = null;
+
+  const degraus = [2, 1, 3].map((p) => {
+    const g = grupos[p];
+    const souEu = eu && g.some((a) => a.id === eu.id);
+    let pessoa;
+    if (!g.length) {
+      pessoa = el("div", { class: "podio-pessoa" },
+        el("span", { class: "podio-avatar vazio", text: "–" }),
+        el("span", { class: "podio-nome", text: "Ninguém ainda" }));
+    } else if (g.length === 1) {
+      const a = g[0];
+      pessoa = el("div", { class: "podio-pessoa" },
+        el("span", { class: "podio-avatar", text: iniciais(a.nome) }),
+        el("span", { class: "podio-nome" }, a.nome, souEu ? el("span", { class: "voce", text: "Você" }) : null));
+    } else {
+      const avatar = el("span", { class: "podio-avatar" }, icone(ICONES.grupo),
+        el("span", { class: "grupo-conta", text: String(g.length) }));
+      pessoa = el("button", {
+        class: "podio-pessoa", type: "button", "aria-expanded": String(grupoAberto === p), "aria-controls": "podio-grupo",
+        onclick: () => { grupoAberto = grupoAberto === p ? null : p; mostrar(); },
+      }, avatar, el("span", { class: "podio-nome" }, `${g.length} atletas`,
+        souEu ? el("span", { class: "voce", text: "Você" }) : null));
+    }
+    let coroa = null;
+    if (p === 1 && g.length) {
+      coroa = icone(ICONES.coroa, "0 0 26 14");
+      coroa.classList.add("coroa");
+    }
+    return el("div", { class: `degrau d${p}` },
+      coroa,
+      pessoa,
+      el("span", { class: "podio-valor", text: g.length ? textoCorridas(g[0].treinos) : "" }),
+      el("div", { class: "bloco", text: `${p}º` }));
+  });
+  $("podio").replaceChildren(...degraus);
+
+  const painel = $("podio-grupo");
+  painel.hidden = !grupoAberto;
+  if (grupoAberto) {
+    const g = grupos[grupoAberto];
+    painel.replaceChildren(
+      el("h3", { text: `${grupoAberto}º lugar · ${g.length} atletas empatados com ${textoCorridas(g[0].treinos)}` }),
+      el("ul", { class: "chips" }, ...g.map((a) =>
+        el("li", { class: eu && a.id === eu.id ? "eu" : null, text: a.nome }))));
+  }
+}
+
+function montarLista(ranqueados, eu) {
+  const itens = ranqueados.map((a) => {
+    const souEu = eu && a.id === eu.id;
+    const aberto = abertos.has(a.id);
+    const li = el("li", { class: [souEu ? "eu" : "", a.posicao <= 3 ? `p${a.posicao}` : ""].join(" ").trim() || null,
+      "data-id": a.id });
+    const idDetalhe = `det-${a.id}`;
+    const botao = el("button", { class: "linha", type: "button", "aria-expanded": String(aberto), "aria-controls": idDetalhe },
+      el("span", { class: "pos", text: `${a.posicao}º` }),
+      el("span", { class: "nome" }, a.nome, souEu ? el("span", { class: "voce", text: "Você" }) : null),
+      el("span", { class: "total" }, el("strong", { text: String(a.treinos) }), a.treinos === 1 ? "corrida" : "corridas"),
+      icone(ICONES.seta));
+    botao.querySelector("svg").classList.add("seta");
+    const detalhe = el("div", { class: "detalhe", id: idDetalhe, hidden: !aberto });
+    if (aberto) preencherDetalhe(detalhe, a);
+    botao.addEventListener("click", () => {
+      const abrir = !abertos.has(a.id);
+      if (abrir) { abertos.add(a.id); preencherDetalhe(detalhe, a); } else abertos.delete(a.id);
+      botao.setAttribute("aria-expanded", String(abrir));
+      detalhe.hidden = !abrir;
+    });
+    li.append(botao, detalhe);
+    return li;
+  });
+  $("lista").replaceChildren(...itens);
+  if (!itens.length) $("lista").append(el("li", { class: "vazio" }, el("p", { class: "estado", text: "Ainda não há corridas registradas." })));
+}
+
+function preencherDetalhe(detalhe, a, limite = 15) {
+  const corridas = a.corridas || [];
+  const linhas = corridas.slice(0, limite).map(([data, hora, km]) =>
+    el("div", { class: "corrida" },
+      el("span", { class: "dia", text: `${cap(diaSemana(data))}, ${dataBR(data).slice(0, 5)}` }),
+      el("span", { text: hora }),
+      el("span", { class: "km", text: `${fmtKm(km)} km` })));
+  if (corridas.length > limite) {
+    linhas.push(el("button", { class: "link mais", type: "button", text: `Mostrar todas (${corridas.length})`,
+      onclick: () => preencherDetalhe(detalhe, a, Infinity) }));
+  }
+  detalhe.replaceChildren(...linhas);
+}
+
+$("ver-minha").addEventListener("click", () => {
+  const eu = atletaEscolhido();
+  const li = eu && document.querySelector(`#lista li[data-id="${eu.id}"]`);
+  if (!li) return;
+  li.scrollIntoView({ behavior: "smooth", block: "center" });
+  li.classList.remove("piscar");
+  void li.offsetWidth;
+  li.classList.add("piscar");
+});
+
+// ---------- Dados ----------
+async function carregar() {
+  try {
+    const resp = await fetch(`ranking.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!resp.ok) throw new Error(resp.status);
+    dados = await resp.json();
+    mostrar();
+  } catch (erro) {
+    if (!dados) {
+      $("estado").hidden = false;
+      $("estado").textContent = "Não foi possível carregar o ranking. Verifique sua conexão e tente de novo.";
+    }
+  }
+}
+
+carregar().then(() => {
+  const eu = atletaEscolhido();
+  if (eu) baixarMetas(eu.id);
+  enviarPendentes();
+});
+// Ao voltar para o app (ele pode ficar aberto em segundo plano), busca o ranking de novo
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && $("tela-escolha").hidden) carregar();
+});
+
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+// ---------- Instalação: Android/Chrome oferece o botão; iPhone mostra a dica do Safari ----------
+const instalado = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let pedidoInstalacao = null;
+window.addEventListener("beforeinstallprompt", (evento) => {
+  evento.preventDefault();
+  pedidoInstalacao = evento;
+  $("instalar").hidden = false;
+});
+$("botao-instalar").addEventListener("click", async () => {
+  $("instalar").hidden = true;
+  if (!pedidoInstalacao) return;
+  pedidoInstalacao.prompt();
+  await pedidoInstalacao.userChoice;
+  pedidoInstalacao = null;
+});
+window.addEventListener("appinstalled", () => { $("instalar").hidden = true; });
+
+const ehIOS = /iphone|ipad|ipod/i.test(navigator.userAgent)
+  || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if (ehIOS && !instalado && ler("dica-ios-fechada") !== "1") $("dica-ios").hidden = false;
+$("fechar-dica").addEventListener("click", () => {
+  $("dica-ios").hidden = true;
+  gravar("dica-ios-fechada", "1");
+});
