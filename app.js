@@ -137,7 +137,10 @@ function mostrar() {
   $("avatar").hidden = !eu;
   if (eu) {
     $("avatar").textContent = iniciais(eu.nome);
-    $("avatar").setAttribute("aria-label", `Trocar atleta (agora: ${eu.nome})`);
+    $("avatar").setAttribute("aria-label", `Conta: ${eu.nome}`);
+    $("menu-nome").textContent = eu.nome;
+  } else {
+    abrirMenu(false);
   }
 
   const aba = abaAtual();
@@ -151,7 +154,7 @@ function mostrar() {
   else mostrarRanking(eu);
 }
 
-window.addEventListener("hashchange", () => { mostrar(); window.scrollTo(0, 0); });
+window.addEventListener("hashchange", () => { abrirMenu(false); mostrar(); window.scrollTo(0, 0); });
 
 // ---------- Escolha do nome ----------
 function filtrarOpcoes() {
@@ -189,9 +192,40 @@ $("pular").addEventListener("click", () => {
   $("busca").value = "";
   mostrar();
 });
-$("avatar").addEventListener("click", abrirEscolha);
 document.addEventListener("click", (e) => {
   if (e.target.closest("[data-acao='escolher']")) abrirEscolha();
+});
+
+// Menu da conta (iniciais no topo): mostra quem está usando e o botão Sair.
+// Trocar de atleta só depois de sair, para ninguém ficar alternando entre atletas.
+function abrirMenu(abrir) {
+  $("menu-conta").hidden = !abrir;
+  $("avatar").setAttribute("aria-expanded", String(abrir));
+}
+$("avatar").addEventListener("click", () => {
+  const abrir = $("menu-conta").hidden;
+  abrirMenu(abrir);
+  if (abrir) $("sair").focus();
+});
+document.addEventListener("click", (e) => {
+  if (!$("menu-conta").hidden && !e.target.closest("#menu-conta, #avatar")) abrirMenu(false);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && !$("menu-conta").hidden) { abrirMenu(false); $("avatar").focus(); }
+});
+$("sair").addEventListener("click", () => {
+  abrirMenu(false);
+  gravar(CHAVE_ATLETA, null);
+  gravar(CHAVE_ADIADO, null);
+  escolhendo = false;
+  editandoMeta = false;
+  delete $("meta-form").dataset.aberto;
+  abertos.clear();
+  grupoAberto = null;
+  $("busca").value = "";
+  history.replaceState(null, "", location.pathname + location.search);   // volta para o Início
+  mostrar();
+  $("tela-escolha").scrollTop = 0;
 });
 
 // ---------- Início ----------
