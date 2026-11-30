@@ -47,10 +47,15 @@
           <span class="hero-sub"><span id="r-pos1"></span><br><span id="r-pos2"></span></span>
         </div>
         <div class="hero-stats">
-          <div><span class="stat-num" id="v-treinos"></span><span class="stat-rot" id="r-treinos"></span></div>
-          <div><span class="stat-num" id="v-km"></span><span class="stat-rot">km corridos</span></div>
+          <div class="t-treinos">
+            <span class="stat-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m9 15 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+            <span class="stat-num" id="v-treinos"></span><span class="stat-rot" id="r-treinos"></span>
+          </div>
+          <div class="t-km">
+            <span class="stat-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18.5" cy="4" r="2.3" fill="currentColor"/></svg></span>
+            <span class="stat-num" id="v-km"></span><span class="stat-rot">km corridos</span>
+          </div>
         </div>
-        <button class="hero-link" type="button" data-acao="escolher">Não é você? Trocar</button>
       </article>
 
       <!-- Metas do mês: nº de treinos e km -->
@@ -85,8 +90,8 @@
 
         <form id="meta-form" hidden novalidate>
           <p class="info" id="form-info"></p>
-          <div class="campo">
-            <label class="rotulo" for="f-treinos">Meta de treinos no mês</label>
+          <div class="campo t-treinos">
+            <label class="rotulo" for="f-treinos"><span class="ic-tipo" data-icone="treinos"></span>Meta de treinos no mês</label>
             <div class="stepper">
               <button type="button" data-campo="treinos" data-passo="-1" aria-label="Menos treinos">−</button>
               <div class="valor-campo">
@@ -96,8 +101,8 @@
               <button type="button" data-campo="treinos" data-passo="1" aria-label="Mais treinos">+</button>
             </div>
           </div>
-          <div class="campo">
-            <label class="rotulo" for="f-km">Meta de km no mês</label>
+          <div class="campo t-km">
+            <label class="rotulo" for="f-km"><span class="ic-tipo" data-icone="km"></span>Meta de km no mês</label>
             <div class="stepper">
               <button type="button" data-campo="km" data-passo="-1" aria-label="Menos km">−</button>
               <div class="valor-campo">

@@ -61,8 +61,12 @@ const ICONES = {
   ok: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   atencao: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.3" fill="currentColor"/>',
   x: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m9 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+  treinos: '<rect x="3.5" y="5" width="17" height="15.5" rx="3" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="m9 15 2 2 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  km: '<circle cx="6" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18.5" cy="4" r="2.3" fill="currentColor"/>',
   medalha: '<circle cx="12" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.6 14 7 21.5l5-2.6 5 2.6-1.6-7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
 };
+
+document.querySelectorAll("[data-icone]").forEach((s) => s.append(icone(ICONES[s.dataset.icone])));
 
 function hojeISO() {
   const d = new Date();
@@ -424,8 +428,8 @@ function blocoProgresso(tipo, meta, feito, n, hoje) {
       ` Faltam ${fmtValor(falta, tipo)} ${unidade(falta, tipo)} em ${diasRest} ${diasRest === 1 ? "dia" : "dias"}.`];
   }
   const nome = tipo === "km" ? "Quilômetros" : "Treinos";
-  return el("div", { class: "bloco-meta" },
-    el("div", { class: "bm-cab" }, el("h3", { class: "bm-rotulo", text: nome }), el("span", { class: "bm-pct", text: `${pct}%` })),
+  return el("div", { class: `bloco-meta t-${tipo}` },
+    el("div", { class: "bm-cab" }, el("span", { class: "ic-tipo" }, icone(ICONES[tipo])), el("h3", { class: "bm-rotulo", text: nome }), el("span", { class: "bm-pct", text: `${pct}%` })),
     el("p", { class: "bm-num" }, el("strong", { text: fmtValor(feito, tipo) }), el("span", { text: ` de ${descrever(meta, tipo)}` })),
     barraProgresso(pct, `Progresso da meta de ${nome.toLowerCase()}`),
     el("p", { class: "status" }, icone(ic), el("span", {}, ...texto)));
@@ -443,6 +447,7 @@ function desenharAcompanhamento(eu, mes, meta) {
   document.querySelectorAll("[data-grafico]").forEach((b) =>
     b.setAttribute("aria-selected", String(b.dataset.grafico === graficoTipo)));
   const tipo = graficoTipo;
+  $("meta-acomp").className = `t-${tipo}`;
   const { porDia, acum } = serieDoMes(eu, mes, tipo);
   desenharGrafico($("grafico"), { n, acum, hoje, meta: { tipo, valor: meta[tipo] }, mes });
 
@@ -472,7 +477,7 @@ function mostrarHistorico(eu) {
       const feito = acum[n];
       const bateu = feito >= meta[t];
       const pct = Math.round((feito / meta[t]) * 100);
-      return el("div", { class: "hist-linha" },
+      return el("div", { class: `hist-linha t-${t}` },
         el("span", { class: "hist-rotulo", text: t === "km" ? "Km" : "Treinos" }),
         el("span", { class: "hist-valor" }, el("strong", { text: fmtValor(feito, t) }),
           ` de ${descrever(meta[t], t)} · ${pct}%`),
@@ -528,11 +533,11 @@ function desenharGrafico(cont, { n, acum, hoje, meta, mes }) {
   const pts = [];
   for (let d = 0; d <= hoje; d++) pts.push(`${x(d).toFixed(1)},${y(acum[d]).toFixed(1)}`);
   svg.append(sv("path", { d: `M${pts.join("L")}L${x(hoje).toFixed(1)},${y(0)}L${x(0)},${y(0)}Z`,
-    fill: "var(--amarelo)", "fill-opacity": 0.1 }));
-  svg.append(sv("polyline", { points: pts.join(" "), fill: "none", stroke: "var(--amarelo)",
+    fill: "var(--tipo, var(--amarelo))", "fill-opacity": 0.12 }));
+  svg.append(sv("polyline", { points: pts.join(" "), fill: "none", stroke: "var(--tipo, var(--amarelo))",
     "stroke-width": 2, "stroke-linejoin": "round", "stroke-linecap": "round" }));
   const fx = x(hoje), fy = y(acum[hoje]);
-  svg.append(sv("circle", { cx: fx, cy: fy, r: 4.5, fill: "var(--amarelo)", stroke: "#231f20", "stroke-width": 2 }));
+  svg.append(sv("circle", { cx: fx, cy: fy, r: 4.5, fill: "var(--tipo, var(--amarelo))", stroke: "#231f20", "stroke-width": 2 }));
   // Valor de hoje: abaixo do ponto quando a linha da meta passa por cima (atrasado), senão acima
   const atrasado = acum[hoje] < (meta.valor * hoje) / n;
   const direita = fx > W - 60;
@@ -542,7 +547,7 @@ function desenharGrafico(cont, { n, acum, hoje, meta, mes }) {
 
   // Camada de leitura: linha vertical que acompanha o dedo/mouse + caixa com os valores
   const guia = sv("line", { y1: M.t, y2: M.t + ih, stroke: "rgba(255,255,255,.35)", "stroke-width": 1, visibility: "hidden" });
-  const ponto = sv("circle", { r: 4.5, fill: "var(--amarelo)", stroke: "#231f20", "stroke-width": 2, visibility: "hidden" });
+  const ponto = sv("circle", { r: 4.5, fill: "var(--tipo, var(--amarelo))", stroke: "#231f20", "stroke-width": 2, visibility: "hidden" });
   svg.append(guia, ponto);
   const dica = el("div", { class: "dica", hidden: true });
   let diaAtivo = null;
@@ -651,6 +656,8 @@ function mostrarConquistas(eu) {
   const idxProx = selos.findIndex(([v]) => valor < v);
   const card = $("conq-proximo");
   card.hidden = !eu;
+  card.className = `card proximo t-${tipo}`;
+  $("trilha").className = `trilha t-${tipo}`;
   if (eu) {
     if (idxProx < 0) {
       card.replaceChildren(el("div", { class: "proximo-icone" }, icone(ICONES.trofeu)),
@@ -713,7 +720,7 @@ function desenharTrilha(cont, selos, valor, tipo, idxProx) {
     const ini = selos[i][0], fim = selos[i + 1][0];
     if (valor > ini) {
       const t = Math.min(1, (valor - ini) / (fim - ini));
-      svg.append(sv("path", { d: caminho(t >= 1 ? c : ponto(c, t)), fill: "none", stroke: "var(--amarelo)",
+      svg.append(sv("path", { d: caminho(t >= 1 ? c : ponto(c, t)), fill: "none", stroke: "var(--tipo, var(--amarelo))",
         "stroke-width": 7, "stroke-linecap": "round" }));
     }
   }
@@ -724,7 +731,7 @@ function desenharTrilha(cont, selos, valor, tipo, idxProx) {
     const [, , corTexto] = CORES[i % CORES.length];
     const g = sv("g", { transform: `translate(${cx} ${cy})`, class: i === idxProx ? "selo-proximo" : null });
     if (i === idxProx) {
-      g.append(sv("circle", { class: "anel", r: 45, fill: "none", stroke: "var(--amarelo)", "stroke-width": 2,
+      g.append(sv("circle", { class: "anel", r: 45, fill: "none", stroke: "var(--tipo, var(--amarelo))", "stroke-width": 2,
         "stroke-dasharray": "6 6", opacity: 0.8 }));
     }
     const medalha = sv("g", { filter: ganho ? "url(#sombra)" : "url(#fosco)", opacity: ganho ? 1 : 0.9 });
