@@ -143,13 +143,50 @@ h2 { font-size: 1.1rem; margin: 0; letter-spacing: -0.01em; font-weight: 800; }
   text-decoration: underline; text-underline-offset: 3px;
 }
 
-/* Meta */
-.meta .card-cab { margin-bottom: 12px; }
-.prog { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.prog p { margin: 0; }
-.prog-num strong { font-size: 2.3rem; font-weight: 850; letter-spacing: -0.02em; }
-.prog-num span { color: var(--suave); font-weight: 600; }
-.prog-pct { font-size: 1.15rem; font-weight: 800; }
+/* Metas do mês */
+.meta h2 { margin-bottom: 4px; }
+.meta form .info, #meta-acomp { margin-top: 6px; }
+.bloco-meta { padding: 14px 0 16px; }
+.bloco-meta + .bloco-meta { border-top: 1px solid var(--borda); }
+.bm-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bm-rotulo {
+  margin: 0; font-size: 0.75rem; font-weight: 750; color: var(--suave);
+  text-transform: uppercase; letter-spacing: 0.07em;
+}
+.bm-pct { font-size: 1.05rem; font-weight: 850; }
+.bm-num { margin: 2px 0 0; }
+.bm-num strong { font-size: 2.1rem; font-weight: 850; letter-spacing: -0.02em; }
+.bm-num span { color: var(--suave); font-weight: 600; }
+.sub-cab { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 8px 0 8px; }
+.sub-cab .sub { margin: 0; }
+.seg-mini { display: inline-grid; grid-template-columns: auto auto; padding: 3px; border-radius: 12px; }
+.seg-mini button {
+  padding: 6px 12px; border: 0; border-radius: 9px; background: none;
+  font-size: 0.82rem; font-weight: 750; color: var(--suave);
+}
+.seg-mini button[aria-selected="true"] { background: var(--amarelo); color: var(--escuro); }
+
+/* Meses anteriores */
+.historico h2 { margin-bottom: 4px; }
+.hist-lista { list-style: none; margin: 8px 0 0; padding: 0; }
+.hist-mes { padding: 14px 0 4px; }
+.hist-mes + .hist-mes { border-top: 1px solid var(--borda); }
+.hist-mes h3 { margin: 0 0 8px; font-size: 0.95rem; font-weight: 800; }
+.hist-linha {
+  display: grid; grid-template-columns: 62px 1fr auto; align-items: center; gap: 4px 10px;
+  margin-bottom: 12px; font-size: 0.88rem;
+}
+.hist-rotulo { color: var(--suave); font-weight: 700; }
+.hist-valor { color: var(--suave); font-variant-numeric: tabular-nums; }
+.hist-valor strong { color: var(--texto); font-size: 1rem; }
+.hist-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px;
+  background: var(--superficie-2); color: var(--suave); font-size: 0.75rem; font-weight: 800; white-space: nowrap;
+}
+.hist-chip svg { width: 14px; height: 14px; }
+.hist-chip.ok { background: var(--amarelo); color: var(--escuro); }
+.hist-linha .barra { grid-column: 1 / -1; margin-top: 2px; }
+.barra.mini { height: 6px; }
 .barra { height: 10px; margin-top: 10px; border-radius: 999px; background: rgba(255, 204, 42, 0.16); overflow: hidden; }
 .barra span {
   display: block; height: 100%; width: 0; border-radius: inherit;

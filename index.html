@@ -53,24 +53,20 @@
         <button class="hero-link" type="button" data-acao="escolher">Não é você? Trocar</button>
       </article>
 
-      <!-- Meta do mês -->
+      <!-- Metas do mês: nº de treinos e km -->
       <section class="card meta" id="meta" hidden aria-labelledby="t-meta">
-        <div class="card-cab">
-          <h2 id="t-meta">Meta do mês</h2>
-          <span class="tag" id="meta-tag" hidden></span>
-        </div>
+        <h2 id="t-meta">Metas do mês</h2>
 
         <div id="meta-acomp" hidden>
-          <div class="prog">
-            <p class="prog-num"><strong id="m-feito"></strong> <span id="m-de"></span></p>
-            <p class="prog-pct" id="m-pct"></p>
-          </div>
-          <div class="barra" id="m-barra" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-label="Progresso da meta">
-            <span id="m-barra-fill"></span>
-          </div>
-          <p class="status" id="m-status"></p>
+          <div class="metas-prog" id="metas-prog"></div>
 
-          <h3 class="sub">Evolução no mês</h3>
+          <div class="sub-cab">
+            <h3 class="sub">Evolução no mês</h3>
+            <div class="seg seg-mini" id="seg-grafico" role="tablist" aria-label="Gráfico de evolução">
+              <button type="button" role="tab" data-grafico="treinos">Treinos</button>
+              <button type="button" role="tab" data-grafico="km">Km</button>
+            </div>
+          </div>
           <div class="legenda" aria-hidden="true">
             <span><i class="chave chave-real"></i>Realizado</span>
             <span><i class="chave chave-meta"></i>Ritmo para bater a meta</span>
@@ -84,40 +80,46 @@
             </table>
           </details>
 
-          <button class="botao-sec" id="ajustar" type="button">Ajustar meta</button>
+          <button class="botao-sec" id="ajustar" type="button">Editar metas</button>
         </div>
 
         <form id="meta-form" hidden novalidate>
           <p class="info" id="form-info"></p>
-          <fieldset class="campo">
-            <legend class="rotulo">Tipo de meta</legend>
-            <div class="seg">
-              <label><input type="radio" name="tipo" value="treinos" checked><span>Nº de treinos</span></label>
-              <label><input type="radio" name="tipo" value="km"><span>Quilômetros</span></label>
-            </div>
-          </fieldset>
           <div class="campo">
-            <label class="rotulo" for="f-valor">Meta</label>
+            <label class="rotulo" for="f-treinos">Meta de treinos no mês</label>
             <div class="stepper">
-              <button type="button" data-passo="-1" aria-label="Diminuir">−</button>
+              <button type="button" data-campo="treinos" data-passo="-1" aria-label="Menos treinos">−</button>
               <div class="valor-campo">
-                <input id="f-valor" type="number" inputmode="numeric" min="1" step="1">
-                <span id="f-unidade">treinos</span>
+                <input id="f-treinos" type="number" inputmode="numeric" min="1" step="1">
+                <span>treinos</span>
               </div>
-              <button type="button" data-passo="1" aria-label="Aumentar">+</button>
+              <button type="button" data-campo="treinos" data-passo="1" aria-label="Mais treinos">+</button>
             </div>
           </div>
           <div class="campo">
-            <label class="rotulo" for="f-mes">Mês</label>
-            <select id="f-mes"></select>
+            <label class="rotulo" for="f-km">Meta de km no mês</label>
+            <div class="stepper">
+              <button type="button" data-campo="km" data-passo="-1" aria-label="Menos km">−</button>
+              <div class="valor-campo">
+                <input id="f-km" type="number" inputmode="numeric" min="1" step="1">
+                <span>km</span>
+              </div>
+              <button type="button" data-campo="km" data-passo="1" aria-label="Mais km">+</button>
+            </div>
           </div>
           <p class="erro" id="f-erro" role="alert" hidden></p>
           <div class="form-acoes">
-            <button class="botao" type="submit">Salvar meta</button>
+            <button class="botao" type="submit">Salvar metas</button>
             <button class="botao-sec" id="cancelar" type="button" hidden>Cancelar</button>
           </div>
         </form>
-        <p class="info nota" id="meta-proxima" hidden></p>
+      </section>
+
+      <!-- Meses que já terminaram: meta x realizado -->
+      <section class="card historico" id="historico" hidden aria-labelledby="t-hist">
+        <h2 id="t-hist">Meses anteriores</h2>
+        <p class="info">Meta x realizado de cada mês que terminou.</p>
+        <ol class="hist-lista" id="hist-lista"></ol>
       </section>
 
       <div class="aviso" id="instalar" hidden>

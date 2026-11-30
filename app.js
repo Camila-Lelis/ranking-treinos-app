@@ -7,7 +7,7 @@ const URL_METAS = "https://script.google.com/macros/s/AKfycbwZwTLclOYGJVVpUOg_vR
 const $ = (id) => document.getElementById(id);
 const CHAVE_ATLETA = "atleta-id";        // atleta escolhido neste celular
 const CHAVE_ADIADO = "escolha-adiada";   // tocou em "Agora não"
-const CHAVE_METAS = "metas";             // { id: { "2026-11": { tipo, valor, enviada } } }
+const CHAVE_METAS = "metas";             // { id: { "2026-11": { treinos, km, enviada } } }
 const CHAVE_TRILHA = "trilha";           // aba de conquistas escolhida
 const LIMITES = { treinos: [1, 200], km: [1, 3000] };
 const PADRAO = { treinos: 12, km: 50 };
@@ -60,6 +60,7 @@ const ICONES = {
   trofeu: '<path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1.5A3.5 3.5 0 0 0 7.5 11M17 6h3v1.5a3.5 3.5 0 0 1-3.5 3.5M12 14v3.5M8.5 20.5h7M9.5 17.5h5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   ok: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m7.5 12.3 3 3 6-6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
   atencao: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 7v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.6" r="1.3" fill="currentColor"/>',
+  x: '<circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="m9 9 6 6m0-6-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
   medalha: '<circle cx="12" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.6 14 7 21.5l5-2.6 5 2.6-1.6-7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>',
 };
 
@@ -217,104 +218,106 @@ function mostrarInicio(eu) {
 }
 
 // ---------- Metas ----------
-function todasMetas() { return lerJSON(CHAVE_METAS, {}); }
+// Duas metas por mês: nº de treinos e km. Ficam no celular e, com URL_METAS, na planilha.
+const TIPOS = ["treinos", "km"];
+let graficoTipo = "treinos";   // qual meta o gráfico de evolução mostra
+
+const numOuNulo = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
+function normalizarMeta(m) {
+  if (!m || typeof m !== "object") return null;
+  if ("tipo" in m) {   // formato antigo (uma meta só por mês): vira o formato novo e é reenviado
+    return { treinos: m.tipo === "treinos" ? numOuNulo(m.valor) : null,
+      km: m.tipo === "km" ? numOuNulo(m.valor) : null, enviada: false };
+  }
+  return { treinos: numOuNulo(m.treinos), km: numOuNulo(m.km), enviada: !!m.enviada };
+}
+const temMeta = (m) => !!m && (m.treinos !== null || m.km !== null);
+
+function todasMetas() {
+  const bruto = lerJSON(CHAVE_METAS, {});
+  const t = {};
+  for (const [id, meses] of Object.entries(bruto || {})) {
+    if (!meses || typeof meses !== "object") continue;
+    t[id] = {};
+    for (const [mes, m] of Object.entries(meses)) {
+      const n = normalizarMeta(m);
+      if (temMeta(n)) t[id][mes] = n;
+    }
+  }
+  return t;
+}
 function metasDo(id) { return todasMetas()[id] || {}; }
 function gravarMetaLocal(id, mes, meta) {
   const t = todasMetas();
   (t[id] = t[id] || {})[mes] = meta;
   gravar(CHAVE_METAS, JSON.stringify(t));
 }
-const descreverMeta = (m) => `${fmtNum(m.valor)} ${unidade(m.valor, m.tipo)}`;
+const descrever = (valor, tipo) => `${fmtNum(valor)} ${unidade(valor, tipo)}`;
 const mesAtual = () => hojeISO().slice(0, 7);
 
 function mostrarMeta(eu) {
   const mes = mesAtual();
-  const metas = metasDo(eu.id);
-  const meta = metas[mes];
-  const proxMes = somarMes(mes, 1);
-  const prox = metas[proxMes];
+  const meta = metasDo(eu.id)[mes];
+  const definida = temMeta(meta);
+  const formAberto = editandoMeta || !definida;
 
-  $("t-meta").textContent = `Meta de ${nomeMes(mes)}`;
-  $("meta-tag").hidden = !meta;
-  if (meta) $("meta-tag").textContent = descreverMeta(meta);
-  $("meta-proxima").hidden = !prox;
-  if (prox) $("meta-proxima").textContent = `Meta de ${nomeMes(proxMes)} já definida: ${descreverMeta(prox)}.`;
-
-  const formAberto = editandoMeta || !meta;
+  $("t-meta").textContent = !definida ? `Defina uma meta para ${nomeMes(mes)}`
+    : editandoMeta ? `Editar metas de ${nomeMes(mes)}` : `Metas de ${nomeMes(mes)}`;
   $("meta-acomp").hidden = formAberto;
   $("meta-form").hidden = !formAberto;
   if (formAberto) {
-    if (!$("meta-form").dataset.aberto) abrirForm(eu, mes);
-    $("cancelar").hidden = !meta;
-    $("form-info").textContent = meta
-      ? "Ajuste o tipo ou o valor da sua meta."
-      : "Defina quantos treinos ou quantos km você quer fazer no mês. Contam só as corridas, como no ranking. Cada mês pode ter uma meta diferente.";
+    if (!$("meta-form").dataset.aberto) abrirForm(eu);
+    $("cancelar").hidden = !definida;
+    $("form-info").textContent = definida
+      ? "Ajuste suas metas do mês."
+      : `Quantos treinos e quantos km você quer fazer em ${nomeMes(mes)}? Contam só as corridas, como no ranking.`;
   } else {
     delete $("meta-form").dataset.aberto;
     desenharAcompanhamento(eu, mes, meta);
   }
+  mostrarHistorico(eu);
 }
 
-function tipoDoForm() { return document.querySelector("input[name='tipo']:checked").value; }
-function marcarTipo(tipo) {
-  document.querySelector(`input[name='tipo'][value='${tipo}']`).checked = true;
-  $("f-unidade").textContent = tipo === "km" ? "km" : "treinos";
-}
-
-function preencherForm(eu, mes) {
+function abrirForm(eu) {
   const metas = metasDo(eu.id);
-  const base = metas[mes] || metas[somarMes(mes, -1)] || metas[somarMes(mes, 1)];
-  const tipo = base ? base.tipo : "treinos";
-  marcarTipo(tipo);
-  $("f-valor").value = base ? base.valor : PADRAO[tipo];
-}
-
-function abrirForm(eu, mes) {
-  const atual = mesAtual();
-  $("f-mes").replaceChildren(...[atual, somarMes(atual, 1)].map((m) =>
-    el("option", { value: m, text: cap(nomeMes(m, true)) })));
-  $("f-mes").value = mes;
-  preencherForm(eu, mes);
+  const mes = mesAtual();
+  const base = metas[mes] || metas[somarMes(mes, -1)] || {};   // sugere as metas do mês passado
+  for (const t of TIPOS) $(`f-${t}`).value = base[t] ?? PADRAO[t];
   $("f-erro").hidden = true;
   $("meta-form").dataset.aberto = "1";
 }
 
-document.querySelectorAll("input[name='tipo']").forEach((r) => r.addEventListener("change", () => {
-  const tipo = tipoDoForm();
-  const outro = tipo === "km" ? "treinos" : "km";
-  marcarTipo(tipo);
-  if (Number($("f-valor").value) === PADRAO[outro] || !$("f-valor").value) $("f-valor").value = PADRAO[tipo];
-}));
-$("f-mes").addEventListener("change", () => {
-  const eu = atletaEscolhido();
-  if (eu) preencherForm(eu, $("f-mes").value);
-});
 document.querySelectorAll("[data-passo]").forEach((b) => b.addEventListener("click", () => {
-  const tipo = tipoDoForm();
+  const tipo = b.dataset.campo;
+  const campo = $(`f-${tipo}`);
   const passo = (tipo === "km" ? 5 : 1) * Number(b.dataset.passo);
   const [min, max] = LIMITES[tipo];
-  const atual = Math.round(Number($("f-valor").value) || 0);
-  $("f-valor").value = Math.min(max, Math.max(min, atual + passo));
+  campo.value = Math.min(max, Math.max(min, Math.round(Number(campo.value) || 0) + passo));
 }));
 
 $("meta-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const eu = atletaEscolhido();
   if (!eu) return;
-  const tipo = tipoDoForm();
-  const valor = Number($("f-valor").value);
-  const [min, max] = LIMITES[tipo];
-  if (!Number.isInteger(valor) || valor < min || valor > max) {
-    $("f-erro").textContent = `Digite um número inteiro entre ${min} e ${max}.`;
-    $("f-erro").hidden = false;
-    return;
+  const meta = { enviada: false };
+  for (const t of TIPOS) {
+    const campo = $(`f-${t}`);
+    const v = Number(campo.value);
+    const [min, max] = LIMITES[t];
+    if (campo.value === "" || !Number.isInteger(v) || v < min || v > max) {
+      $("f-erro").textContent = `${t === "km" ? "Km" : "Treinos"}: digite um número inteiro entre ${min} e ${max}.`;
+      $("f-erro").hidden = false;
+      campo.focus();
+      return;
+    }
+    meta[t] = v;
   }
-  const mes = $("f-mes").value;
-  gravarMetaLocal(eu.id, mes, { tipo, valor, enviada: false });
+  const mes = mesAtual();
+  gravarMetaLocal(eu.id, mes, meta);
   editandoMeta = false;
   delete $("meta-form").dataset.aberto;
   mostrar();
-  aviso(`Meta de ${nomeMes(mes)} salva!`);
+  aviso(`Metas de ${nomeMes(mes)} salvas!`);
   enviarPendentes();
 });
 
@@ -322,7 +325,7 @@ $("ajustar").addEventListener("click", () => {
   const eu = atletaEscolhido();
   if (!eu) return;
   editandoMeta = true;
-  abrirForm(eu, mesAtual());
+  abrirForm(eu);
   mostrar();
   $("meta").scrollIntoView({ behavior: "smooth", block: "start" });
 });
@@ -331,24 +334,27 @@ $("cancelar").addEventListener("click", () => {
   delete $("meta-form").dataset.aberto;
   mostrar();
 });
+document.querySelectorAll("[data-grafico]").forEach((b) => b.addEventListener("click", () => {
+  graficoTipo = b.dataset.grafico;
+  mostrar();
+}));
 
-// Planilha de metas (opcional): envia o que foi salvo aqui e traz o que veio de outro celular
+// Planilha de metas: envia o que foi salvo aqui e traz o que veio de outro celular
 async function enviarPendentes() {
   if (!URL_METAS) return;
-  const todas = todasMetas();
-  for (const [id, meses] of Object.entries(todas)) {
+  for (const [id, meses] of Object.entries(todasMetas())) {
     for (const [mes, m] of Object.entries(meses)) {
       if (m.enviada) continue;
       try {
         const resp = await fetch(URL_METAS, {
           method: "POST",
-          body: JSON.stringify({ id, mes, tipo: m.tipo, valor: m.valor }),
+          body: JSON.stringify({ id, mes, treinos: m.treinos, km: m.km }),
         });
         const res = await resp.json();
         if (!res.ok) continue;
         const atual = todasMetas();
         const agora = atual[id] && atual[id][mes];
-        if (agora && agora.tipo === m.tipo && agora.valor === m.valor) {
+        if (agora && agora.treinos === m.treinos && agora.km === m.km) {
           agora.enviada = true;
           gravar(CHAVE_METAS, JSON.stringify(atual));
         }
@@ -366,24 +372,25 @@ async function baixarMetas(id) {
     const todas = todasMetas();
     const minhas = (todas[id] = todas[id] || {});
     let mudou = false;
-    for (const m of res.metas) {
-      const valor = Number(m.valor);
-      if (!/^\d{4}-\d{2}$/.test(m.mes) || !LIMITES[m.tipo] || !Number.isFinite(valor)) continue;
-      const local = minhas[m.mes];
+    for (const r of res.metas) {
+      if (!/^\d{4}-\d{2}$/.test(r.mes)) continue;
+      const m = normalizarMeta(r);
+      if (!temMeta(m)) continue;
+      const local = minhas[r.mes];
       if (local && !local.enviada) continue;   // mudança feita aqui e ainda não enviada vale mais
-      if (!local || local.tipo !== m.tipo || local.valor !== valor) {
-        minhas[m.mes] = { tipo: m.tipo, valor, enviada: true };
+      if (!local || local.treinos !== m.treinos || local.km !== m.km) {
+        minhas[r.mes] = { treinos: m.treinos, km: m.km, enviada: true };
         mudou = true;
       }
     }
     if (mudou) {
       gravar(CHAVE_METAS, JSON.stringify(todas));
-      if (!editandoMeta && !$("meta-form").dataset.aberto) mostrar();
+      if (!editandoMeta) { delete $("meta-form").dataset.aberto; mostrar(); }
     }
   } catch (e) { /* sem internet: fica com as metas deste celular */ }
 }
 
-// ---------- Acompanhamento da meta ----------
+// ---------- Acompanhamento das metas ----------
 function serieDoMes(eu, mes, tipo) {
   const n = diasNoMes(mes);
   const porDia = new Array(n + 1).fill(0);
@@ -395,37 +402,49 @@ function serieDoMes(eu, mes, tipo) {
   return { n, porDia, acum };
 }
 
-function desenharAcompanhamento(eu, mes, meta) {
-  const { n, porDia, acum } = serieDoMes(eu, mes, meta.tipo);
-  const hoje = Number(hojeISO().slice(8, 10));
-  const feito = acum[hoje];
-  const pct = Math.round((feito / meta.valor) * 100);
+function barraProgresso(pct, rotulo, classe = "barra") {
+  const fill = el("span");
+  fill.style.width = `${Math.min(100, Math.max(0, pct))}%`;
+  return el("div", { class: classe, role: "progressbar", "aria-valuemin": "0", "aria-valuemax": "100",
+    "aria-valuenow": String(Math.min(100, pct)), "aria-label": rotulo }, fill);
+}
 
-  $("m-feito").textContent = fmtValor(feito, meta.tipo);
-  $("m-de").textContent = `de ${descreverMeta(meta)}`;
-  $("m-pct").textContent = `${pct}%`;
-  $("m-barra").setAttribute("aria-valuenow", Math.min(100, pct));
-  requestAnimationFrame(() => { $("m-barra-fill").style.width = `${Math.min(100, pct)}%`; });
-
+function blocoProgresso(tipo, meta, feito, n, hoje) {
+  const pct = Math.round((feito / meta) * 100);
   let ic, texto;
-  if (feito >= meta.valor) {
+  if (feito >= meta) {
     ic = ICONES.trofeu;
-    texto = [el("strong", { text: "Meta batida!" }), " Parabéns. Tudo o que vier agora é bônus."];
+    texto = [el("strong", { text: "Meta batida!" }), " Tudo o que vier agora é bônus."];
   } else {
-    const falta = meta.valor - feito;
+    const falta = meta - feito;
     const diasRest = n - hoje + 1;
-    const esperado = (meta.valor * hoje) / n;
-    const noRitmo = feito >= esperado;
+    const noRitmo = feito >= (meta * hoje) / n;
     ic = noRitmo ? ICONES.ok : ICONES.atencao;
-    texto = [
-      el("strong", { text: noRitmo ? "Você está no ritmo." : "Abaixo do ritmo." }),
-      ` Faltam ${fmtValor(falta, meta.tipo)} ${unidade(falta, meta.tipo)} em ${diasRest} ${diasRest === 1 ? "dia" : "dias"}`,
-      noRitmo ? "." : ` (o esperado até hoje era ${fmtValor(Math.ceil(esperado * 10) / 10, meta.tipo)} ${unidade(2, meta.tipo)}).`,
-    ];
+    texto = [el("strong", { text: noRitmo ? "No ritmo." : "Abaixo do ritmo." }),
+      ` Faltam ${fmtValor(falta, tipo)} ${unidade(falta, tipo)} em ${diasRest} ${diasRest === 1 ? "dia" : "dias"}.`];
   }
-  $("m-status").replaceChildren(icone(ic), el("span", {}, ...texto));
+  const nome = tipo === "km" ? "Quilômetros" : "Treinos";
+  return el("div", { class: "bloco-meta" },
+    el("div", { class: "bm-cab" }, el("h3", { class: "bm-rotulo", text: nome }), el("span", { class: "bm-pct", text: `${pct}%` })),
+    el("p", { class: "bm-num" }, el("strong", { text: fmtValor(feito, tipo) }), el("span", { text: ` de ${descrever(meta, tipo)}` })),
+    barraProgresso(pct, `Progresso da meta de ${nome.toLowerCase()}`),
+    el("p", { class: "status" }, icone(ic), el("span", {}, ...texto)));
+}
 
-  desenharGrafico($("grafico"), { n, acum, hoje, meta, mes });
+function desenharAcompanhamento(eu, mes, meta) {
+  const n = diasNoMes(mes);
+  const hoje = Number(hojeISO().slice(8, 10));
+  const tipos = TIPOS.filter((t) => meta[t] !== null);
+  $("metas-prog").replaceChildren(...tipos.map((t) =>
+    blocoProgresso(t, meta[t], serieDoMes(eu, mes, t).acum[hoje], n, hoje)));
+
+  if (!tipos.includes(graficoTipo)) graficoTipo = tipos[0];
+  $("seg-grafico").hidden = tipos.length < 2;
+  document.querySelectorAll("[data-grafico]").forEach((b) =>
+    b.setAttribute("aria-selected", String(b.dataset.grafico === graficoTipo)));
+  const tipo = graficoTipo;
+  const { porDia, acum } = serieDoMes(eu, mes, tipo);
+  desenharGrafico($("grafico"), { n, acum, hoje, meta: { tipo, valor: meta[tipo] }, mes });
 
   const linhas = [];
   for (let d = 1; d <= n; d++) {
@@ -433,11 +452,36 @@ function desenharAcompanhamento(eu, mes, meta) {
     const iso = `${mes}-${String(d).padStart(2, "0")}`;
     linhas.push(el("tr", {},
       el("td", { text: `${dataBR(iso).slice(0, 5)} (${diaSemana(iso)})` }),
-      el("td", { text: fmtValor(porDia[d], meta.tipo) }),
-      el("td", { text: fmtValor(acum[d], meta.tipo) })));
+      el("td", { text: fmtValor(porDia[d], tipo) }),
+      el("td", { text: fmtValor(acum[d], tipo) })));
   }
   $("m-tabela").replaceChildren(...(linhas.length ? linhas
     : [el("tr", {}, el("td", { colspan: "3", text: "Nenhuma corrida neste mês ainda." }))]));
+}
+
+// Meses que terminaram: meta x realizado
+function mostrarHistorico(eu) {
+  const atual = mesAtual();
+  const metas = metasDo(eu.id);
+  const meses = Object.keys(metas).filter((m) => m < atual).sort().reverse();
+  $("historico").hidden = !meses.length;
+  $("hist-lista").replaceChildren(...meses.map((mes) => {
+    const meta = metas[mes];
+    const linhas = TIPOS.filter((t) => meta[t] !== null).map((t) => {
+      const { n, acum } = serieDoMes(eu, mes, t);
+      const feito = acum[n];
+      const bateu = feito >= meta[t];
+      const pct = Math.round((feito / meta[t]) * 100);
+      return el("div", { class: "hist-linha" },
+        el("span", { class: "hist-rotulo", text: t === "km" ? "Km" : "Treinos" }),
+        el("span", { class: "hist-valor" }, el("strong", { text: fmtValor(feito, t) }),
+          ` de ${descrever(meta[t], t)} · ${pct}%`),
+        el("span", { class: `hist-chip${bateu ? " ok" : ""}` }, icone(bateu ? ICONES.ok : ICONES.x),
+          bateu ? "Batida" : "Não batida"),
+        barraProgresso(pct, `${t === "km" ? "Km" : "Treinos"} em ${nomeMes(mes)}`, "barra mini"));
+    });
+    return el("li", { class: "hist-mes" }, el("h3", { text: cap(nomeMes(mes, true)) }), ...linhas);
+  }));
 }
 
 function passoBonito(bruto) {
@@ -458,7 +502,7 @@ function desenharGrafico(cont, { n, acum, hoje, meta, mes }) {
 
   const svg = sv("svg", {
     viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0",
-    "aria-label": `Evolução em ${nomeMes(mes)}: ${fmt(acum[hoje])} de ${descreverMeta(meta)} até o dia ${hoje}. `
+    "aria-label": `Evolução em ${nomeMes(mes)}: ${fmt(acum[hoje])} de ${descrever(meta.valor, meta.tipo)} até o dia ${hoje}. `
       + "Use as setas para ver cada dia.",
   });
 
