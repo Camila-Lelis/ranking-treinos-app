@@ -2,7 +2,7 @@
 
 // Endereço do Apps Script da planilha de metas (metas_planilha/Codigo.gs no repositório
 // privado). Vazio = as metas ficam salvas só no celular de cada atleta.
-const URL_METAS = "";
+const URL_METAS = "https://script.google.com/macros/s/AKfycbwZwTLclOYGJVVpUOg_vRFthg6Ax2eeuQxP9Jywpacnr8i4a0PaI2nK8GbDztnHzUQ/exec";
 
 const $ = (id) => document.getElementById(id);
 const CHAVE_ATLETA = "atleta-id";        // atleta escolhido neste celular
