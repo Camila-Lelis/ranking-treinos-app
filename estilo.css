@@ -481,6 +481,50 @@ button.podio-pessoa:active { background: rgba(255, 255, 255, 0.05); }
 .meus-botao[aria-expanded="true"] .seta { transform: rotate(180deg); color: var(--amarelo); }
 .meus-dias { padding: 0 16px 12px; }
 
+/* Período (Conquistas) */
+.periodo-tag {
+  display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 10px; padding: 5px 12px;
+  border-radius: 999px; background: var(--amarelo-fundo); color: var(--amarelo-claro);
+  font-size: 0.82rem; font-weight: 800;
+}
+
+/* Ranking — escolha dos meses */
+.meses-bloco { margin-top: 14px; }
+.meses {
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 6px; margin: 0 -2px;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.meses::-webkit-scrollbar { display: none; }
+.mes-chip {
+  position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  min-width: 64px; min-height: 52px; padding: 6px 12px; border-radius: 14px;
+  background: var(--superficie-2); border: 1px solid var(--borda); color: var(--texto); line-height: 1.15;
+}
+.mes-chip span { font-weight: 850; font-size: 0.95rem; }
+.mes-chip small { color: var(--suave); font-size: 0.7rem; font-weight: 700; }
+.mes-chip.atual::after {
+  content: ""; position: absolute; top: 6px; right: 6px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--amarelo);
+}
+.mes-chip[aria-pressed="true"] { background: var(--amarelo); border-color: var(--amarelo); color: var(--escuro); }
+.mes-chip[aria-pressed="true"] small { color: rgba(26, 22, 23, 0.7); }
+.mes-chip[aria-pressed="true"].atual::after { background: var(--escuro); }
+.mes-chip.todos[aria-pressed="false"] { background: transparent; border-style: dashed; border-color: rgba(255, 255, 255, 0.2); }
+.dica-meses { margin-top: 4px; font-size: 0.8rem; }
+
+/* Início — Meus treinos agrupados por mês */
+.mes-grupo { border-top: 1px solid var(--borda); }
+.mes-grupo summary {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 0;
+  cursor: pointer; list-style: none;
+}
+.mes-grupo summary::-webkit-details-marker { display: none; }
+.mes-nome { flex: 1; font-weight: 800; }
+.mes-resumo { color: var(--suave); font-size: 0.82rem; font-weight: 650; white-space: nowrap; }
+.mes-grupo[open] summary .seta { transform: rotate(180deg); color: var(--amarelo); }
+.mes-grupo > .dia-treino:last-child, .mes-grupo > .dt-motivo:last-child { margin-bottom: 8px; }
+.mes-grupo > .dt-motivo { margin-top: 0; padding-bottom: 6px; }
+
 /* Regras */
 .regra-cab { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .regra p, .regra-lista li { margin: 0; color: var(--suave); font-size: 0.92rem; line-height: 1.5; }

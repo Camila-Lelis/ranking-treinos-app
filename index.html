@@ -61,7 +61,7 @@
           </div>
           <div class="t-km">
             <span class="stat-ic" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="6" cy="18" r="2.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8.6 18H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="18.5" cy="4" r="2.3" fill="currentColor"/></svg></span>
-            <span class="stat-num" id="v-km"></span><span class="stat-rot">km corridos</span>
+            <span class="stat-num" id="v-km"></span><span class="stat-rot">km no mês</span>
           </div>
         </div>
       </article>
@@ -142,6 +142,7 @@
     <!-- ============ CONQUISTAS ============ -->
     <section class="tela" id="tela-conquistas" hidden aria-labelledby="t-conq">
       <h1 id="t-conq">Conquistas</h1>
+      <p class="periodo-tag" id="conq-periodo"></p>
       <p class="info" id="conq-resumo"></p>
       <button class="botao" type="button" id="conq-cta" data-acao="escolher" hidden>Escolher meu nome</button>
 
@@ -158,8 +159,14 @@
 
     <!-- ============ RANKING ============ -->
     <section class="tela" id="tela-ranking" hidden aria-labelledby="t-rank">
-      <h1 id="t-rank">Ranking geral</h1>
+      <h1 id="t-rank">Ranking</h1>
       <p class="info" id="periodo"></p>
+
+      <!-- Meses do ranking: o atual vem marcado; dá para juntar vários (ex.: um trimestre) -->
+      <div class="meses-bloco" id="meses-bloco" hidden>
+        <div class="meses" id="meses-ranking" role="group" aria-label="Meses do ranking"></div>
+        <p class="info dica-meses">Toque nos meses para juntar ou separar. Dezembro, janeiro e fevereiro juntos formam o ranking do trimestre.</p>
+      </div>
 
       <!-- Totais de toda a assessoria -->
       <div class="totais" aria-label="Totais da assessoria">
@@ -231,7 +238,8 @@
           <li>Só contam <strong>corridas</strong> registradas no Treinus. Musculação, bike, natação e outras atividades não entram.</li>
           <li>A posição no ranking é pelo <strong>número de treinos</strong>. Quem tem o mesmo número divide a posição.</li>
           <li>As metas do mês e os selos de conquistas seguem as mesmas regras.</li>
-          <li>O ranking conta os treinos desde <span id="regra-inicio">28/11/2026</span>.</li>
+          <li>O ranking é <strong>mensal</strong>: cada mês começa do zero. Na aba Ranking dá para ver os meses anteriores e juntar vários meses, por exemplo um trimestre.</li>
+          <li>As conquistas somam todos os treinos desde <span id="regra-inicio">01/12/2026</span>.</li>
         </ul>
       </article>
 

@@ -113,6 +113,8 @@ let trilhaAtual = ler(CHAVE_TRILHA) === "km" ? "km" : "treinos";
 let grupoAberto = null;      // posição do pódio com a lista de empatados aberta
 const abertos = new Set();   // atletas com o detalhe aberto no ranking
 let meusAbertos = false;     // "Meus treinos" aberto no Início
+let mesesAbertos = null;     // meses abertos em "Meus treinos" (padrão: só o mês atual)
+let mesesRanking = [];       // meses escolhidos na aba Ranking (padrão: só o mês atual)
 const ABAS = ["inicio", "conquistas", "ranking", "regras"];
 
 function atletaEscolhido() {
@@ -153,7 +155,7 @@ function mostrar() {
   if (aba === "inicio") mostrarInicio(eu);
   else if (aba === "conquistas") mostrarConquistas(eu);
   else if (aba === "ranking") mostrarRanking(eu);
-  else if (dados.inicio) $("regra-inicio").textContent = dataBR(dados.inicio);
+  else $("regra-inicio").textContent = dataBR(inicioRanking());
 }
 
 window.addEventListener("hashchange", () => { abrirMenu(false); mostrar(); window.scrollTo(0, 0); });
@@ -224,6 +226,7 @@ $("sair").addEventListener("click", () => {
   delete $("meta-form").dataset.aberto;
   abertos.clear();
   meusAbertos = false;
+  mesesAbertos = null;
   grupoAberto = null;
   $("busca").value = "";
   history.replaceState(null, "", location.pathname + location.search);   // volta para o Início
@@ -241,21 +244,26 @@ function mostrarInicio(eu) {
   if (!eu) return;
 
   $("ola").textContent = `Olá, ${eu.nome}`;
-  if (eu.posicao) {
-    const empatados = dados.atletas.filter((a) => a.posicao === eu.posicao).length - 1;
-    $("v-pos").textContent = `${eu.posicao}º`;
-    $("r-pos1").textContent = "lugar no ranking";
+  // O cartão mostra o ranking do mês atual
+  const mes = mesAtual();
+  const rk = rankingDe([mes]);
+  const meu = rk.find((x) => x.id === eu.id);
+  if (meu) {
+    const empatados = rk.filter((x) => x.posicao === meu.posicao).length - 1;
+    $("v-pos").textContent = `${meu.posicao}º`;
+    $("r-pos1").textContent = `lugar no ranking de ${nomeMes(mes)}`;
     $("r-pos2").textContent = empatados
       ? `empatado com ${empatados} ${empatados === 1 ? "atleta" : "atletas"}`
-      : `entre ${dados.atletas_com_corrida} atletas`;
+      : `entre ${rk.length} ${rk.length === 1 ? "atleta" : "atletas"}`;
   } else {
     $("v-pos").textContent = "–";
-    $("r-pos1").textContent = "ainda sem treinos";
-    $("r-pos2").textContent = "o primeiro já te coloca no ranking";
+    $("r-pos1").textContent = `ainda sem treinos em ${nomeMes(mes)}`;
+    $("r-pos2").textContent = "o primeiro já te coloca no ranking do mês";
   }
-  $("v-treinos").textContent = eu.treinos;
-  $("r-treinos").textContent = eu.treinos === 1 ? "treino" : "treinos";
-  $("v-km").textContent = fmtKm(eu.km);
+  const treinosMes = meu ? meu.treinos : 0;
+  $("v-treinos").textContent = treinosMes;
+  $("r-treinos").textContent = treinosMes === 1 ? "treino no mês" : "treinos no mês";
+  $("v-km").textContent = fmtKm(meu ? meu.km : 0);
   mostrarMeus(eu);
   mostrarMeta(eu);
 }
@@ -264,11 +272,44 @@ function mostrarInicio(eu) {
 function mostrarMeus(eu) {
   const dias = diasDe(eu);
   $("meus-resumo").textContent = dias.length
-    ? `${dias.length} ${dias.length === 1 ? "dia" : "dias"} com corrida · dias, horários e km`
+    ? `${dias.length} ${dias.length === 1 ? "dia" : "dias"} com corrida desde ${nomeMes(mesInicio(), true)}`
     : "Nenhuma corrida registrada ainda";
   $("ver-meus").setAttribute("aria-expanded", String(meusAbertos));
   $("meus-dias").hidden = !meusAbertos;
-  if (meusAbertos) preencherDetalhe($("meus-dias"), eu);
+  if (meusAbertos) preencherMeus($("meus-dias"), dias);
+}
+
+// Com mais de um mês, agrupa por mês (mais recente primeiro): o mês atual vem aberto,
+// os anteriores fechados. Com um mês só, mostra a lista de dias direto.
+function preencherMeus(cont, dias) {
+  const atual = mesAtual();
+  const porMes = new Map();
+  for (const d of dias) {
+    const m = d[0].slice(0, 7);
+    if (!porMes.has(m)) porMes.set(m, []);
+    porMes.get(m).push(d);
+  }
+  const meses = [...new Set([atual, ...porMes.keys()])].sort().reverse();
+  if (meses.length === 1) {
+    cont.replaceChildren(...(dias.length ? dias.map(linhaDia)
+      : [el("p", { class: "dt-motivo", text: "Nenhuma corrida registrada ainda." })]));
+    return;
+  }
+  if (!mesesAbertos) mesesAbertos = new Set([atual]);
+  cont.replaceChildren(...meses.map((m) => {
+    const ds = porMes.get(m) || [];
+    const { treinos, km } = somarDias(ds);
+    const seta = icone(ICONES.seta);
+    seta.classList.add("seta");
+    const grupo = el("details", { class: "mes-grupo", open: mesesAbertos.has(m) },
+      el("summary", {},
+        el("span", { class: "mes-nome", text: cap(nomeMes(m, true)) }),
+        el("span", { class: "mes-resumo", text: `${treinos} ${treinos === 1 ? "treino" : "treinos"} · ${fmtKm(km)} km` }),
+        seta),
+      ...(ds.length ? ds.map(linhaDia) : [el("p", { class: "dt-motivo", text: `Nenhuma corrida em ${nomeMes(m)} ainda.` })]));
+    grupo.addEventListener("toggle", () => { if (grupo.open) mesesAbertos.add(m); else mesesAbertos.delete(m); });
+    return grupo;
+  }));
 }
 $("ver-meus").addEventListener("click", () => {
   const eu = atletaEscolhido();
@@ -524,7 +565,7 @@ function desenharAcompanhamento(eu, mes, meta) {
 function mostrarHistorico(eu) {
   const atual = mesAtual();
   const metas = metasDo(eu.id);
-  const meses = Object.keys(metas).filter((m) => m < atual).sort().reverse();
+  const meses = Object.keys(metas).filter((m) => m < atual && m >= mesInicio()).sort().reverse();
   $("historico").hidden = !meses.length;
   $("hist-lista").replaceChildren(...meses.map((mes) => {
     const meta = metas[mes];
@@ -705,8 +746,9 @@ function mostrarConquistas(eu) {
   const feitos = selos.filter(([v]) => valor >= v).length;
   const nomeTipo = tipo === "km" ? "quilômetros" : "treinos";
   $("conq-cta").hidden = !!eu;
+  $("conq-periodo").textContent = `Acumulado de ${nomeMes(mesInicio(), true)} até hoje`;
   $("conq-resumo").textContent = eu
-    ? `Você conquistou ${feitos} de ${selos.length} selos de ${nomeTipo}. Os selos contam todos os seus treinos, pelas regras do app.`
+    ? `Você conquistou ${feitos} de ${selos.length} selos de ${nomeTipo}. Os selos somam todos os seus treinos desde ${dataBR(inicioRanking())}.`
     : "Escolha seu nome para ver quais selos você já conquistou.";
 
   const idxProx = selos.findIndex(([v]) => valor < v);
@@ -821,21 +863,113 @@ function desenharTrilha(cont, selos, valor, tipo, idxProx) {
 }
 
 // ---------- Ranking ----------
-function mostrarRanking(eu) {
-  const ranqueados = dados.atletas.filter((a) => a.treinos > 0);
-  $("periodo").textContent = dados.inicio
-    ? `Treinos de corrida de ${dataBR(dados.inicio)} a ${dataBR(dados.fim)} · ${ranqueados.length} atletas`
-    : "";
-  $("atualizado-ranking").textContent = textoAtualizado();
-  $("ver-minha").hidden = !(eu && eu.posicao);
+// Início do ranking (regras.py) e meses que já existem, do mais recente ao mais antigo
+const inicioRanking = () => (dados && (dados.inicio_ranking || dados.inicio)) || hojeISO();
+const mesInicio = () => inicioRanking().slice(0, 7);
+function mesesDisponiveis() {
+  const lista = [];
+  for (let m = mesAtual(); m >= mesInicio() && lista.length < 120; m = somarMes(m, -1)) lista.push(m);
+  return lista.length ? lista : [mesAtual()];
+}
 
-  // Totais de toda a assessoria, pelas regras do ranking ("corridas" tem um item por dia que contou)
+// Treinos e km de uma lista de dias (cada dia com corrida que contou = 1 treino)
+function somarDias(dias) {
+  let treinos = 0, km = 0;
+  for (const [, cs] of dias) {
+    const contam = cs.filter((c) => c[2]);
+    if (contam.length) { treinos += 1; km += contam.reduce((s, c) => s + c[1], 0); }
+  }
+  return { treinos, km };
+}
+
+// Ranking dos meses escolhidos: cada atleta com só os dias desses meses, já com posição
+function rankingDe(meses) {
+  const sel = new Set(meses);
+  const lista = [];
+  for (const a of dados.atletas) {
+    const dias = diasDe(a).filter(([data]) => sel.has(data.slice(0, 7)));
+    const { treinos, km } = somarDias(dias);
+    if (treinos) lista.push({ ...a, dias, treinos, km, posicao: 0 });
+  }
+  lista.sort((x, y) => y.treinos - x.treinos || semAcento(x.nome).localeCompare(semAcento(y.nome)));
+  let posicao = 0, anterior = null;
+  for (const x of lista) {
+    // Empates ficam na mesma posição, sem pular números (1, 2, 2, 3...)
+    if (x.treinos !== anterior) { posicao += 1; anterior = x.treinos; }
+    x.posicao = posicao;
+  }
+  return lista;
+}
+
+// "dezembro", "dezembro a fevereiro", "dezembro, janeiro e março" (ano só se não for o atual)
+function nomePeriodo(meses) {
+  const ano = mesAtual().slice(0, 4);
+  const nome = (m) => nomeMes(m, m.slice(0, 4) !== ano);
+  if (meses.length === 1) return nome(meses[0]);
+  const seguidos = meses.every((m, i) => !i || somarMes(meses[i - 1], 1) === m);
+  if (seguidos) return `${nome(meses[0])} a ${nome(meses[meses.length - 1])}`;
+  const nomes = meses.map(nome);
+  return `${nomes.slice(0, -1).join(", ")} e ${nomes[nomes.length - 1]}`;
+}
+
+function mesesEscolhidos() {
+  const disp = mesesDisponiveis();
+  mesesRanking = mesesRanking.filter((m) => disp.includes(m));
+  if (!mesesRanking.length) mesesRanking = [disp[0]];
+  return [...mesesRanking].sort();
+}
+
+function trocarMeses(novos) {
+  mesesRanking = novos;
+  abertos.clear();
+  grupoAberto = null;
+  mostrar();
+}
+
+function montarMeses() {
+  const disp = mesesDisponiveis();
+  $("meses-bloco").hidden = disp.length < 2;
+  if (disp.length < 2) return;
+  const chips = disp.map((m) => {
+    const marcado = mesesRanking.includes(m);
+    const [ano, n] = m.split("-");
+    return el("button", {
+      type: "button", class: `mes-chip${m === mesAtual() ? " atual" : ""}`, "aria-pressed": String(marcado),
+      "aria-label": `${cap(nomeMes(m, true))}${m === mesAtual() ? " (mês atual)" : ""}`,
+      onclick: () => {
+        if (marcado && mesesRanking.length === 1) { aviso("Deixe pelo menos um mês marcado"); return; }
+        trocarMeses(marcado ? mesesRanking.filter((x) => x !== m) : [...mesesRanking, m]);
+      },
+    }, el("span", { text: cap(MESES[Number(n) - 1].slice(0, 3)) }), el("small", { text: ano }));
+  });
+  const todos = disp.every((m) => mesesRanking.includes(m));
+  chips.push(el("button", {
+    type: "button", class: "mes-chip todos", "aria-pressed": String(todos),
+    onclick: () => trocarMeses(todos ? [mesAtual()] : [...disp]),
+  }, el("span", { text: "Todos" }), el("small", { text: "os meses" })));
+  $("meses-ranking").replaceChildren(...chips);
+}
+
+function mostrarRanking(eu) {
+  const meses = mesesEscolhidos();
+  const ranqueados = rankingDe(meses);
+  const periodo = nomePeriodo(meses);
+  $("t-rank").textContent = `Ranking de ${periodo}`;
+  const ini = `${meses[0]}-01` < inicioRanking() ? inicioRanking() : `${meses[0]}-01`;
+  const ultimo = meses[meses.length - 1];
+  const ate = ultimo === mesAtual() ? "até hoje" : `a ${dataBR(`${ultimo}-${String(diasNoMes(ultimo)).padStart(2, "0")}`)}`;
+  $("periodo").textContent = `De ${dataBR(ini)} ${ate} · ${ranqueados.length} ${ranqueados.length === 1 ? "atleta" : "atletas"}`;
+  montarMeses();
+  $("atualizado-ranking").textContent = textoAtualizado();
+  $("ver-minha").hidden = !(eu && ranqueados.some((x) => x.id === eu.id));
+
+  // Totais de toda a assessoria no período, pelas regras do ranking
   let totTreinos = 0, totKm = 0;
-  for (const a of dados.atletas) for (const c of a.corridas || []) { totTreinos += 1; totKm += c[2]; }
+  for (const x of ranqueados) { totTreinos += x.treinos; totKm += x.km; }
   $("tot-treinos").textContent = totTreinos.toLocaleString("pt-BR");
   $("tot-km").textContent = fmtKm(totKm);
   montarPodio(ranqueados, eu);
-  montarLista(ranqueados, eu);
+  montarLista(ranqueados, eu, periodo);
 }
 
 const textoTreinos = (n) => `${n} ${n === 1 ? "treino" : "treinos"}`;
@@ -891,7 +1025,7 @@ function montarPodio(ranqueados, eu) {
   }
 }
 
-function montarLista(ranqueados, eu) {
+function montarLista(ranqueados, eu, periodo) {
   const itens = ranqueados.map((a) => {
     const souEu = eu && a.id === eu.id;
     const aberto = abertos.has(a.id);
@@ -916,7 +1050,7 @@ function montarLista(ranqueados, eu) {
     return li;
   });
   $("lista").replaceChildren(...itens);
-  if (!itens.length) $("lista").append(el("li", { class: "vazio" }, el("p", { class: "estado", text: "Ainda não há treinos registrados." })));
+  if (!itens.length) $("lista").append(el("li", { class: "vazio" }, el("p", { class: "estado", text: `Ainda não há treinos em ${periodo}.` })));
 }
 
 // Dias com corrida: [data, [[hora, km, 1 se contou / 0 se não]]], do mais recente.
