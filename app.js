@@ -112,7 +112,8 @@ let editandoMeta = false;    // formulário aberto por "Ajustar meta"
 let trilhaAtual = ler(CHAVE_TRILHA) === "km" ? "km" : "treinos";
 let grupoAberto = null;      // posição do pódio com a lista de empatados aberta
 const abertos = new Set();   // atletas com o detalhe aberto no ranking
-const ABAS = ["inicio", "conquistas", "ranking"];
+let meusAbertos = false;     // "Meus treinos" aberto no Início
+const ABAS = ["inicio", "conquistas", "ranking", "regras"];
 
 function atletaEscolhido() {
   const id = ler(CHAVE_ATLETA);
@@ -151,7 +152,8 @@ function mostrar() {
   });
   if (aba === "inicio") mostrarInicio(eu);
   else if (aba === "conquistas") mostrarConquistas(eu);
-  else mostrarRanking(eu);
+  else if (aba === "ranking") mostrarRanking(eu);
+  else if (dados.inicio) $("regra-inicio").textContent = dataBR(dados.inicio);
 }
 
 window.addEventListener("hashchange", () => { abrirMenu(false); mostrar(); window.scrollTo(0, 0); });
@@ -221,6 +223,7 @@ $("sair").addEventListener("click", () => {
   editandoMeta = false;
   delete $("meta-form").dataset.aberto;
   abertos.clear();
+  meusAbertos = false;
   grupoAberto = null;
   $("busca").value = "";
   history.replaceState(null, "", location.pathname + location.search);   // volta para o Início
@@ -232,6 +235,7 @@ $("sair").addEventListener("click", () => {
 function mostrarInicio(eu) {
   $("cta-escolher").hidden = !!eu;
   $("hero").hidden = !eu;
+  $("meus").hidden = !eu;
   $("meta").hidden = !eu;
   $("atualizado-inicio").textContent = textoAtualizado();
   if (!eu) return;
@@ -246,14 +250,32 @@ function mostrarInicio(eu) {
       : `entre ${dados.atletas_com_corrida} atletas`;
   } else {
     $("v-pos").textContent = "–";
-    $("r-pos1").textContent = "ainda sem corridas";
-    $("r-pos2").textContent = "a primeira já te coloca no ranking";
+    $("r-pos1").textContent = "ainda sem treinos";
+    $("r-pos2").textContent = "o primeiro já te coloca no ranking";
   }
   $("v-treinos").textContent = eu.treinos;
-  $("r-treinos").textContent = eu.treinos === 1 ? "corrida" : "corridas";
+  $("r-treinos").textContent = eu.treinos === 1 ? "treino" : "treinos";
   $("v-km").textContent = fmtKm(eu.km);
+  mostrarMeus(eu);
   mostrarMeta(eu);
 }
+
+// "Meus treinos": a mesma lista de dias do ranking, só da pessoa
+function mostrarMeus(eu) {
+  const dias = diasDe(eu);
+  $("meus-resumo").textContent = dias.length
+    ? `${dias.length} ${dias.length === 1 ? "dia" : "dias"} com corrida · dias, horários e km`
+    : "Nenhuma corrida registrada ainda";
+  $("ver-meus").setAttribute("aria-expanded", String(meusAbertos));
+  $("meus-dias").hidden = !meusAbertos;
+  if (meusAbertos) preencherDetalhe($("meus-dias"), eu);
+}
+$("ver-meus").addEventListener("click", () => {
+  const eu = atletaEscolhido();
+  if (!eu) return;
+  meusAbertos = !meusAbertos;
+  mostrarMeus(eu);
+});
 
 // ---------- Metas ----------
 // Duas metas por mês: nº de treinos e km. Ficam no celular e, com URL_METAS, na planilha.
@@ -307,7 +329,7 @@ function mostrarMeta(eu) {
     $("cancelar").hidden = !definida;
     $("form-info").textContent = definida
       ? "Ajuste suas metas do mês."
-      : `Quantos treinos e quantos km você quer fazer em ${nomeMes(mes)}? Contam só as corridas, como no ranking.`;
+      : `Quantos treinos e quantos km você quer fazer em ${nomeMes(mes)}? Contam pelas mesmas regras do ranking (veja a aba Regras).`;
   } else {
     delete $("meta-form").dataset.aberto;
     desenharAcompanhamento(eu, mes, meta);
@@ -472,7 +494,7 @@ function blocoProgresso(eu, mes, tipo, meta, n, hoje) {
       el("td", { text: fmtValor(porDia[d], tipo) }),
       el("td", { text: fmtValor(acum[d], tipo) })));
   }
-  if (!linhas.length) linhas.push(el("tr", {}, el("td", { colspan: "3", text: "Nenhuma corrida neste mês ainda." })));
+  if (!linhas.length) linhas.push(el("tr", {}, el("td", { colspan: "3", text: "Nenhum treino neste mês ainda." })));
 
   return el("div", { class: `bloco-meta t-${tipo}` },
     el("div", { class: "bm-cab" }, el("span", { class: "ic-tipo" }, icone(ICONES[tipo])), el("h3", { class: "bm-rotulo", text: nome }), el("span", { class: "bm-pct", text: `${pct}%` })),
@@ -484,7 +506,7 @@ function blocoProgresso(eu, mes, tipo, meta, n, hoje) {
       el("span", {}, el("i", { class: "chave chave-real" }), "Realizado"),
       el("span", {}, el("i", { class: "chave chave-meta" }), "Ritmo para bater a meta")),
     grafico,
-    el("details", { class: "tabela" }, el("summary", { text: "Ver dias com corrida" }),
+    el("details", { class: "tabela" }, el("summary", { text: "Ver dias com treino" }),
       el("table", {},
         el("thead", {}, el("tr", {}, el("th", { scope: "col", text: "Dia" }),
           el("th", { scope: "col", text: "No dia" }), el("th", { scope: "col", text: "Acumulado" }))),
@@ -684,7 +706,7 @@ function mostrarConquistas(eu) {
   const nomeTipo = tipo === "km" ? "quilômetros" : "treinos";
   $("conq-cta").hidden = !!eu;
   $("conq-resumo").textContent = eu
-    ? `Você conquistou ${feitos} de ${selos.length} selos de ${nomeTipo}. Os selos contam todas as suas corridas.`
+    ? `Você conquistou ${feitos} de ${selos.length} selos de ${nomeTipo}. Os selos contam todos os seus treinos, pelas regras do app.`
     : "Escolha seu nome para ver quais selos você já conquistou.";
 
   const idxProx = selos.findIndex(([v]) => valor < v);
@@ -802,12 +824,12 @@ function desenharTrilha(cont, selos, valor, tipo, idxProx) {
 function mostrarRanking(eu) {
   const ranqueados = dados.atletas.filter((a) => a.treinos > 0);
   $("periodo").textContent = dados.inicio
-    ? `Total de corridas de ${dataBR(dados.inicio)} a ${dataBR(dados.fim)} · ${ranqueados.length} atletas`
+    ? `Treinos de corrida de ${dataBR(dados.inicio)} a ${dataBR(dados.fim)} · ${ranqueados.length} atletas`
     : "";
   $("atualizado-ranking").textContent = textoAtualizado();
   $("ver-minha").hidden = !(eu && eu.posicao);
 
-  // Totais de toda a assessoria (mesmas regras do ranking: só corridas, sem repetidos nem > 45 km)
+  // Totais de toda a assessoria, pelas regras do ranking ("corridas" tem um item por dia que contou)
   let totTreinos = 0, totKm = 0;
   for (const a of dados.atletas) for (const c of a.corridas || []) { totTreinos += 1; totKm += c[2]; }
   $("tot-treinos").textContent = totTreinos.toLocaleString("pt-BR");
@@ -816,7 +838,7 @@ function mostrarRanking(eu) {
   montarLista(ranqueados, eu);
 }
 
-const textoCorridas = (n) => `${n} ${n === 1 ? "corrida" : "corridas"}`;
+const textoTreinos = (n) => `${n} ${n === 1 ? "treino" : "treinos"}`;
 
 function montarPodio(ranqueados, eu) {
   const grupos = { 1: [], 2: [], 3: [] };
@@ -853,7 +875,7 @@ function montarPodio(ranqueados, eu) {
     return el("div", { class: `degrau d${p}` },
       coroa,
       pessoa,
-      el("span", { class: "podio-valor", text: g.length ? textoCorridas(g[0].treinos) : "" }),
+      el("span", { class: "podio-valor", text: g.length ? textoTreinos(g[0].treinos) : "" }),
       el("div", { class: "bloco", text: `${p}º` }));
   });
   $("podio").replaceChildren(...degraus);
@@ -863,7 +885,7 @@ function montarPodio(ranqueados, eu) {
   if (grupoAberto) {
     const g = grupos[grupoAberto];
     painel.replaceChildren(
-      el("h3", { text: `${grupoAberto}º lugar · ${g.length} atletas empatados com ${textoCorridas(g[0].treinos)}` }),
+      el("h3", { text: `${grupoAberto}º lugar · ${g.length} atletas empatados com ${textoTreinos(g[0].treinos)}` }),
       el("ul", { class: "chips" }, ...g.map((a) =>
         el("li", { class: eu && a.id === eu.id ? "eu" : null, text: a.nome }))));
   }
@@ -879,7 +901,7 @@ function montarLista(ranqueados, eu) {
     const botao = el("button", { class: "linha", type: "button", "aria-expanded": String(aberto), "aria-controls": idDetalhe },
       el("span", { class: "pos", text: `${a.posicao}º` }),
       el("span", { class: "nome" }, a.nome, souEu ? el("span", { class: "voce", text: "Você" }) : null),
-      el("span", { class: "total" }, el("strong", { text: String(a.treinos) }), a.treinos === 1 ? "corrida" : "corridas"),
+      el("span", { class: "total" }, el("strong", { text: String(a.treinos) }), a.treinos === 1 ? "treino" : "treinos"),
       icone(ICONES.seta));
     botao.querySelector("svg").classList.add("seta");
     const detalhe = el("div", { class: "detalhe", id: idDetalhe, hidden: !aberto });
@@ -894,18 +916,43 @@ function montarLista(ranqueados, eu) {
     return li;
   });
   $("lista").replaceChildren(...itens);
-  if (!itens.length) $("lista").append(el("li", { class: "vazio" }, el("p", { class: "estado", text: "Ainda não há corridas registradas." })));
+  if (!itens.length) $("lista").append(el("li", { class: "vazio" }, el("p", { class: "estado", text: "Ainda não há treinos registrados." })));
+}
+
+// Dias com corrida: [data, [[hora, km, 1 se contou / 0 se não]]], do mais recente.
+// (ranking.json antigo, sem "dias": monta a partir de "corridas")
+function diasDe(a) {
+  return a.dias || (a.corridas || []).map(([data, hora, km]) => [data, [[hora, km, 1]]]);
+}
+
+function linhaDia([data, corridas]) {
+  const contam = corridas.filter((c) => c[2]);
+  const conta = contam.length > 0;
+  const km = (conta ? contam : corridas).reduce((soma, c) => soma + c[1], 0);
+  const varias = corridas.length > 1;
+  const partes = [el("div", { class: "dt-cab" },
+    el("span", { class: "dia", text: `${cap(diaSemana(data))}, ${dataBR(data).slice(0, 5)}` }),
+    el("span", { class: "dt-hora", text: varias ? `${corridas.length} corridas` : corridas[0][0] }),
+    el("span", { class: "km", text: `${fmtKm(km)} km` }))];
+  if (varias) {
+    partes.push(el("ul", { class: "dt-corridas" }, ...corridas.map(([hora, k, c]) =>
+      el("li", { class: c ? null : "fora" },
+        el("span", { class: "dt-h", text: hora || "—" }),
+        c ? null : el("span", { class: "tag-fora", text: "não contou" }),
+        el("span", { class: "km", text: `${fmtKm(k)} km` })))));
+  }
+  if (!conta) {
+    partes.push(el("p", { class: "dt-motivo", text: "Não contou: menos de 3 km e o dia não passou de 5 km." }));
+  }
+  return el("div", { class: `dia-treino${conta ? "" : " fora"}` }, ...partes);
 }
 
 function preencherDetalhe(detalhe, a, limite = 15) {
-  const corridas = a.corridas || [];
-  const linhas = corridas.slice(0, limite).map(([data, hora, km]) =>
-    el("div", { class: "corrida" },
-      el("span", { class: "dia", text: `${cap(diaSemana(data))}, ${dataBR(data).slice(0, 5)}` }),
-      el("span", { text: hora }),
-      el("span", { class: "km", text: `${fmtKm(km)} km` })));
-  if (corridas.length > limite) {
-    linhas.push(el("button", { class: "link mais", type: "button", text: `Mostrar todas (${corridas.length})`,
+  const dias = diasDe(a);
+  const linhas = dias.slice(0, limite).map(linhaDia);
+  if (!dias.length) linhas.push(el("p", { class: "dt-motivo", text: "Nenhuma corrida registrada ainda." }));
+  if (dias.length > limite) {
+    linhas.push(el("button", { class: "link mais", type: "button", text: `Mostrar todos os dias (${dias.length})`,
       onclick: () => preencherDetalhe(detalhe, a, Infinity) }));
   }
   detalhe.replaceChildren(...linhas);

@@ -66,6 +66,16 @@
         </div>
       </article>
 
+      <!-- Meus treinos: dias, horários e km de cada corrida (abre e fecha) -->
+      <section class="card meus" id="meus" hidden aria-label="Meus treinos">
+        <button class="meus-botao" id="ver-meus" type="button" aria-expanded="false" aria-controls="meus-dias">
+          <span class="ic-tipo t-treinos" data-icone="treinos"></span>
+          <span class="meus-texto"><strong>Meus treinos</strong><span id="meus-resumo"></span></span>
+          <svg class="seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="meus-dias" id="meus-dias" hidden></div>
+      </section>
+
       <!-- Metas do mês: nº de treinos e km -->
       <section class="card meta" id="meta" hidden aria-labelledby="t-meta">
         <h2 id="t-meta">Metas do mês</h2>
@@ -172,9 +182,67 @@
         <h2>Todos os atletas</h2>
         <button class="link" id="ver-minha" type="button" hidden>Ver minha posição</button>
       </div>
-      <p class="info dica-lista">Toque em um atleta para ver os dias e horários das corridas.</p>
+      <p class="info dica-lista">Toque em um atleta para ver os dias, horários e km de cada treino.</p>
       <ol class="lista" id="lista" aria-label="Ranking de atletas"></ol>
       <p class="rodape" id="atualizado-ranking"></p>
+    </section>
+
+    <!-- ============ REGRAS ============ -->
+    <section class="tela" id="tela-regras" hidden aria-labelledby="t-regras">
+      <h1 id="t-regras">Regras</h1>
+      <p class="info">Como os treinos e os km são contados no ranking, nas metas e nas conquistas.</p>
+
+      <article class="card regra t-treinos">
+        <div class="regra-cab"><span class="ic-tipo" data-icone="treinos"></span><h2>1 treino por dia</h2></div>
+        <p>Cada dia com corrida vale no máximo <strong>1 treino</strong>, mesmo que você corra mais de uma vez.</p>
+        <p>Os <strong>km do dia se somam</strong>: todas as corridas que contam entram no total de km.</p>
+      </article>
+
+      <article class="card regra t-km">
+        <div class="regra-cab"><span class="ic-tipo" data-icone="km"></span><h2>Mínimo de 3 km</h2></div>
+        <p>Corrida com <strong>menos de 3 km</strong> não conta sozinha.</p>
+        <p>Ela passa a contar se, somando todas as corridas do dia, você correr <strong>mais de 5 km</strong>.
+          É para quem teve um imprevisto, precisou parar e depois voltou para completar o treino.</p>
+      </article>
+
+      <article class="card regra t-amarelo">
+        <div class="regra-cab"><span class="ic-tipo" data-icone="ok"></span><h2>Exemplos</h2></div>
+        <ul class="exemplos">
+          <li><span class="ex-caso">10 km de manhã e 5 km à noite</span>
+            <span class="ex-res"><span class="chip t-treinos">1 treino</span><span class="chip t-km">15 km</span></span></li>
+          <li><span class="ex-caso">1,7 km e depois 3,4 km<small>Soma do dia: 5,1 km, passou de 5 km</small></span>
+            <span class="ex-res"><span class="chip t-treinos">1 treino</span><span class="chip t-km">5,1 km</span></span></li>
+          <li><span class="ex-caso">Uma corrida de 4 km</span>
+            <span class="ex-res"><span class="chip t-treinos">1 treino</span><span class="chip t-km">4 km</span></span></li>
+          <li><span class="ex-caso">4 km e depois 0,8 km<small>Soma do dia: 4,8 km; os 0,8 km não contam</small></span>
+            <span class="ex-res"><span class="chip t-treinos">1 treino</span><span class="chip t-km">4 km</span></span></li>
+          <li><span class="ex-caso">2 km e depois 2 km<small>Soma do dia: 4 km, não passou de 5 km</small></span>
+            <span class="ex-res"><span class="chip nao">não conta</span></span></li>
+          <li><span class="ex-caso">Uma corrida de 2,5 km</span>
+            <span class="ex-res"><span class="chip nao">não conta</span></span></li>
+        </ul>
+      </article>
+
+      <article class="card regra t-amarelo">
+        <div class="regra-cab"><span class="ic-tipo" data-icone="trofeu"></span><h2>Ranking, metas e conquistas</h2></div>
+        <ul class="regra-lista">
+          <li>Só contam <strong>corridas</strong> registradas no Treinus. Musculação, bike, natação e outras atividades não entram.</li>
+          <li>A posição no ranking é pelo <strong>número de treinos</strong>. Quem tem o mesmo número divide a posição.</li>
+          <li>As metas do mês e os selos de conquistas seguem as mesmas regras.</li>
+          <li>O ranking conta os treinos desde <span id="regra-inicio">28/11/2026</span>.</li>
+        </ul>
+      </article>
+
+      <article class="card regra t-amarelo">
+        <div class="regra-cab"><span class="ic-tipo" data-icone="atencao"></span><h2>Outros cuidados</h2></div>
+        <ul class="regra-lista">
+          <li>Corrida com mais de 45 km é descartada: quase sempre é erro do relógio ou do app.</li>
+          <li>O mesmo treino registrado duas vezes (mesmo dia, horário e km) conta uma vez só.</li>
+          <li>Os dados vêm do Treinus e são atualizados duas vezes por dia. Um treino sincronizado no Treinus aparece na atualização seguinte.</li>
+        </ul>
+      </article>
+
+      <p class="info nota">No Início, em <strong>Meus treinos</strong>, você vê cada corrida e se ela contou.</p>
     </section>
   </main>
 
@@ -190,6 +258,10 @@
     <a href="#ranking" data-aba="ranking">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21V8.5h6V21M3 21v-7.5h6M15 21v-9.5h6V21M2 21h20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"/><path d="m12 2.6.8 1.6 1.7.3-1.2 1.2.3 1.7-1.6-.8-1.6.8.3-1.7-1.2-1.2 1.7-.3z" fill="currentColor"/></svg>
       <span>Ranking</span>
+    </a>
+    <a href="#regras" data-aba="regras">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4.5" y="4" width="15" height="17.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M9 2.8h6v3H9z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="M8.5 11h7M8.5 14.5h7M8.5 18h4" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
+      <span>Regras</span>
     </a>
   </nav>
 
