@@ -942,7 +942,7 @@ function linhaDia([data, corridas]) {
         el("span", { class: "km", text: `${fmtKm(k)} km` })))));
   }
   if (!conta) {
-    partes.push(el("p", { class: "dt-motivo", text: "Não contou: menos de 3 km e o dia não passou de 5 km." }));
+    partes.push(el("p", { class: "dt-motivo", text: "Não contou: menos de 3 km e o dia somou menos de 5 km." }));
   }
   return el("div", { class: `dia-treino${conta ? "" : " fora"}` }, ...partes);
 }
