@@ -1,11 +1,13 @@
 "use strict";
 
-// Endereço do Apps Script da planilha de metas (metas_planilha/Codigo.gs no repositório
-// privado). Vazio = as metas ficam salvas só no celular de cada atleta.
+// Endereço do Apps Script da planilha privada (metas_planilha/Codigo.gs no repositório
+// privado): confere o login e guarda metas, fotos e os dados do perfil.
 const URL_METAS = "https://script.google.com/macros/s/AKfycbwZwTLclOYGJVVpUOg_vRFthg6Ax2eeuQxP9Jywpacnr8i4a0PaI2nK8GbDztnHzUQ/exec";
 
 const $ = (id) => document.getElementById(id);
-const CHAVE_ATLETA = "atleta-id";        // atleta escolhido neste celular
+const CHAVE_ATLETA = "atleta-id";        // último atleta que usou este aparelho
+const CHAVE_SESSAO = "sessao";           // { id, token } de quem entrou com a senha
+const CHAVE_FOTOS = "fotos";             // { id: { foto, versao } }, só para quem entrou
 const CHAVE_ADIADO = "escolha-adiada";   // tocou em "Agora não"
 const CHAVE_METAS = "metas";             // { id: { "2026-11": { treinos, km, enviada } } }
 const CHAVE_TRILHA = "trilha";           // aba de conquistas escolhida
@@ -107,7 +109,12 @@ function aviso(texto) {
 
 // ---------- Estado ----------
 let dados = null;
-let escolhendo = false;      // tela "Quem é você?" aberta por "Trocar"
+let escolhendo = false;      // tela de login aberta pelo botão "Entrar"
+let loginDe = ler(CHAVE_ATLETA);   // atleta escolhido no login, esperando a senha
+let entrando = false;        // conferindo a senha
+let fotos = lerJSON(CHAVE_FOTOS, {});
+let perfil = null;           // { id, estado: "carregando" | "ok" | "erro", email, nascimento }
+let salvandoFoto = false;
 let editandoMeta = false;    // formulário aberto por "Ajustar meta"
 let trilhaAtual = ler(CHAVE_TRILHA) === "km" ? "km" : "treinos";
 let grupoAberto = null;      // posição do pódio com a lista de empatados aberta
@@ -115,31 +122,38 @@ const abertos = new Set();   // atletas com o detalhe aberto no ranking
 let meusAbertos = false;     // "Meus treinos" aberto no Início
 let mesesAbertos = null;     // meses abertos em "Meus treinos" (padrão: só o mês atual)
 let mesesRanking = [];       // meses escolhidos na aba Ranking (padrão: só o mês atual)
-const ABAS = ["inicio", "conquistas", "ranking", "regras"];
+const ABAS = ["inicio", "conquistas", "ranking", "regras", "perfil"];   // perfil: aberto pelo menu
 
-function atletaEscolhido() {
-  const id = ler(CHAVE_ATLETA);
-  return id && dados ? dados.atletas.find((a) => a.id === id) || null : null;
+function sessao() {
+  const s = lerJSON(CHAVE_SESSAO, null);
+  return s && s.id && s.token ? s : null;
 }
-function abaAtual() { const h = location.hash.slice(1); return ABAS.includes(h) ? h : "inicio"; }
+// Atleta que entrou neste aparelho
+function atletaEscolhido() {
+  const s = sessao();
+  return s && dados ? dados.atletas.find((a) => a.id === s.id) || null : null;
+}
+function abaAtual() {
+  const h = location.hash.slice(1);
+  return ABAS.includes(h) && (h !== "perfil" || atletaEscolhido()) ? h : "inicio";
+}
 
 function mostrar() {
   if (!dados) return;
   const eu = atletaEscolhido();
-  if (!eu && ler(CHAVE_ATLETA)) gravar(CHAVE_ATLETA, null);   // atleta saiu da lista
+  if (!eu && sessao()) limparSessao();   // atleta saiu da lista
   const telaEscolha = escolhendo || (!eu && ler(CHAVE_ADIADO) !== "1");
 
   $("estado").hidden = true;
   $("tela-escolha").hidden = !telaEscolha;
   document.body.classList.toggle("travado", telaEscolha);
   if (telaEscolha) {
-    $("pular").textContent = eu ? "Voltar" : "Agora não, só ver o ranking";
-    filtrarOpcoes();
+    mostrarLogin();
   }
 
   $("avatar").hidden = !eu;
   if (eu) {
-    $("avatar").textContent = iniciais(eu.nome);
+    $("avatar").replaceChildren(rosto(eu));
     $("avatar").setAttribute("aria-label", `Conta: ${eu.nome}`);
     $("menu-nome").textContent = eu.nome;
   } else {
@@ -155,12 +169,140 @@ function mostrar() {
   if (aba === "inicio") mostrarInicio(eu);
   else if (aba === "conquistas") mostrarConquistas(eu);
   else if (aba === "ranking") mostrarRanking(eu);
+  else if (aba === "perfil") mostrarPerfil(eu);
   else $("regra-inicio").textContent = dataBR(inicioRanking());
 }
 
 window.addEventListener("hashchange", () => { abrirMenu(false); mostrar(); window.scrollTo(0, 0); });
 
-// ---------- Escolha do nome ----------
+// ---------- Planilha privada (login, perfil, fotos e metas) ----------
+async function pedir(acao, extra = {}) {
+  const s = sessao();
+  const resp = await fetch(URL_METAS, {
+    method: "POST",
+    body: JSON.stringify({ ...extra, acao, token: s ? s.token : undefined }),
+  });
+  const res = await resp.json();
+  // Sessão vencida, ou data de nascimento corrigida no Treinus: entra de novo
+  if (!res.ok && res.erro === "sessao" && s && (sessao() || {}).token === s.token) {
+    limparSessao();
+    loginDe = s.id;
+    gravar(CHAVE_ADIADO, null);
+    mostrar();
+    erroSenha("Sua entrada venceu. Digite a senha de novo.");
+  }
+  return res;
+}
+
+function limparSessao() {
+  gravar(CHAVE_SESSAO, null);
+  gravar(CHAVE_FOTOS, null);
+  fotos = {};
+  perfil = null;
+}
+
+// Foto do atleta ou, sem foto, as iniciais
+function rosto(a) {
+  const f = fotos[a.id] && fotos[a.id].foto;
+  return typeof f === "string" && f.startsWith("data:image/jpeg;base64,")
+    ? el("img", { src: f, alt: "" }) : document.createTextNode(iniciais(a.nome));
+}
+
+// ---------- Login: escolhe o nome e digita a senha (data de nascimento) ----------
+function mostrarLogin() {
+  const atleta = loginDe && dados.atletas.find((a) => a.id === loginDe);
+  if (!atleta) loginDe = null;
+  $("passo-nome").hidden = !!atleta;
+  $("passo-senha").hidden = !atleta;
+  $("tela-escolha").setAttribute("aria-labelledby", atleta ? "t-senha" : "t-escolha");
+  $("pular").hidden = entrando;
+  if (atleta) {
+    $("t-senha").textContent = `Olá, ${atleta.nome}`;
+    $("entrar").disabled = $("trocar-nome").disabled = entrando;
+    $("entrar").textContent = entrando ? "Entrando…" : "Entrar";
+  } else {
+    filtrarOpcoes();
+  }
+}
+
+function erroSenha(texto) {
+  $("senha-erro").textContent = texto || "";
+  $("senha-erro").hidden = !texto;
+}
+
+// Vai colocando as barras enquanto digita: 10051990 -> 10/05/1990
+$("senha").addEventListener("input", () => {
+  const n = $("senha").value.replace(/\D/g, "").slice(0, 8);
+  $("senha").value = [n.slice(0, 2), n.slice(2, 4), n.slice(4)].filter(Boolean).join("/");
+  erroSenha("");
+});
+
+function dataCompleta(texto) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(texto);
+  if (!m) return false;
+  const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]));
+  return d.getDate() === Number(m[1]) && d.getMonth() === Number(m[2]) - 1;
+}
+
+function textoEspera(min) {
+  if (min >= 90) return `${Math.ceil(min / 60)} horas`;
+  return min === 1 ? "1 minuto" : `${min} minutos`;
+}
+
+$("passo-senha").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (entrando || !loginDe) return;
+  const senha = $("senha").value;
+  if (!dataCompleta(senha)) {
+    erroSenha("Digite a data completa, com o ano de 4 números. Exemplo: 05/03/1990.");
+    $("senha").focus();
+    return;
+  }
+  const id = loginDe;
+  entrando = true;
+  erroSenha("");
+  mostrarLogin();
+  let erro = "";
+  try {
+    const res = await pedir("entrar", { id, senha });
+    if (res.ok) entrou(id, res.token);
+    else if (res.erro === "senha") {
+      erro = `Essa data não confere. ${res.restantes === 1 ? "Resta 1 tentativa" : `Restam ${res.restantes} tentativas`}. `
+        + "Se ela estiver certa, peça à assessoria para conferir seu cadastro no Treinus.";
+    } else if (res.erro === "bloqueado") {
+      erro = `Muitas tentativas erradas. Tente de novo em ${textoEspera(res.minutos)}.`;
+    } else if (res.erro === "sem_cadastro") {
+      erro = "Seu acesso ainda não foi liberado. Fale com a assessoria.";
+    } else erro = "Não consegui entrar agora. Tente de novo em alguns minutos.";
+  } catch (e) {
+    erro = "Não consegui conectar. Verifique sua internet e tente de novo.";
+  }
+  entrando = false;
+  if (erro) { mostrarLogin(); erroSenha(erro); $("senha").focus(); } else mostrar();
+});
+
+function entrou(id, token) {
+  gravar(CHAVE_SESSAO, JSON.stringify({ id, token }));
+  gravar(CHAVE_ATLETA, id);
+  gravar(CHAVE_ADIADO, null);
+  escolhendo = false;
+  editandoMeta = false;
+  loginDe = null;
+  delete $("meta-form").dataset.aberto;
+  $("busca").value = "";
+  $("senha").value = "";
+  window.scrollTo(0, 0);
+  sincronizar();
+}
+
+$("trocar-nome").addEventListener("click", () => {
+  loginDe = null;
+  $("senha").value = "";
+  erroSenha("");
+  mostrarLogin();
+  $("tela-escolha").scrollTop = 0;
+});
+
 function filtrarOpcoes() {
   const termo = semAcento($("busca").value.trim());
   const nomes = dados.atletas
@@ -172,15 +314,12 @@ function filtrarOpcoes() {
 }
 
 function escolher(id) {
-  gravar(CHAVE_ATLETA, id);
-  gravar(CHAVE_ADIADO, null);
-  escolhendo = false;
-  editandoMeta = false;
-  delete $("meta-form").dataset.aberto;
-  $("busca").value = "";
-  mostrar();
-  window.scrollTo(0, 0);
-  baixarMetas(id);
+  loginDe = id;
+  $("senha").value = "";
+  erroSenha("");
+  mostrarLogin();
+  $("tela-escolha").scrollTop = 0;
+  $("senha").focus();
 }
 
 function abrirEscolha() {
@@ -209,7 +348,7 @@ function abrirMenu(abrir) {
 $("avatar").addEventListener("click", () => {
   const abrir = $("menu-conta").hidden;
   abrirMenu(abrir);
-  if (abrir) $("sair").focus();
+  if (abrir) $("abrir-perfil").focus();
 });
 document.addEventListener("click", (e) => {
   if (!$("menu-conta").hidden && !e.target.closest("#menu-conta, #avatar")) abrirMenu(false);
@@ -217,8 +356,12 @@ document.addEventListener("click", (e) => {
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && !$("menu-conta").hidden) { abrirMenu(false); $("avatar").focus(); }
 });
+$("abrir-perfil").addEventListener("click", () => { abrirMenu(false); location.hash = "perfil"; });
 $("sair").addEventListener("click", () => {
   abrirMenu(false);
+  limparSessao();
+  loginDe = null;
+  erroSenha("");
   gravar(CHAVE_ATLETA, null);
   gravar(CHAVE_ADIADO, null);
   escolhendo = false;
@@ -233,6 +376,89 @@ $("sair").addEventListener("click", () => {
   mostrar();
   $("tela-escolha").scrollTop = 0;
 });
+
+// ---------- Meu perfil ----------
+function mostrarPerfil(eu) {
+  $("perfil-foto").replaceChildren(rosto(eu));
+  $("perfil-nome").textContent = eu.nome;
+  const temFoto = !!fotos[eu.id];
+  $("trocar-foto").textContent = salvandoFoto ? "Salvando…" : temFoto ? "Trocar foto" : "Colocar foto";
+  $("trocar-foto").disabled = $("tirar-foto").disabled = salvandoFoto;
+  $("tirar-foto").hidden = !temFoto || salvandoFoto;
+  if (!perfil || perfil.id !== eu.id) carregarPerfil(eu.id);
+  const texto = (v) => (perfil.estado === "carregando" ? "Carregando…" : perfil.estado === "erro" ? "–" : v || "Não informado");
+  $("perfil-email").textContent = texto(perfil.email);
+  $("perfil-nascimento").textContent = texto(perfil.nascimento && dataBR(perfil.nascimento));
+  $("perfil-erro").hidden = perfil.estado !== "erro";
+}
+
+async function carregarPerfil(id) {
+  const meu = perfil = { id, estado: "carregando" };
+  try {
+    const res = await pedir("perfil");
+    if (res.ok) Object.assign(meu, { estado: "ok", email: res.perfil.email, nascimento: res.perfil.nascimento });
+    else meu.estado = "erro";
+  } catch (e) { meu.estado = "erro"; }
+  if (perfil === meu && abaAtual() === "perfil") mostrar();
+}
+$("perfil-tentar").addEventListener("click", () => { perfil = null; mostrar(); });
+
+// Recorta o meio da foto em quadrado e reduz para 200 px. Refazer a imagem também
+// apaga os dados escondidos nela, como o lugar onde foi tirada.
+async function reduzirFoto(arquivo) {
+  const url = URL.createObjectURL(arquivo);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const lado = Math.min(img.naturalWidth, img.naturalHeight);
+    const tela = document.createElement("canvas");
+    tela.width = tela.height = 200;
+    const c = tela.getContext("2d");
+    c.fillStyle = "#2a2526";   // fundo de imagens transparentes
+    c.fillRect(0, 0, 200, 200);
+    c.imageSmoothingQuality = "high";
+    c.drawImage(img, (img.naturalWidth - lado) / 2, (img.naturalHeight - lado) / 2, lado, lado, 0, 0, 200, 200);
+    for (const q of [0.85, 0.7, 0.5, 0.3]) {
+      const foto = tela.toDataURL("image/jpeg", q);
+      if (foto.length <= 40000) return foto;
+    }
+    throw new Error("foto grande demais");
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function gravarFoto(foto) {
+  const eu = atletaEscolhido();
+  if (!eu || salvandoFoto) return;
+  salvandoFoto = true;
+  mostrar();
+  let texto = "Não consegui salvar. Tente de novo.";
+  try {
+    const res = await pedir("foto", { foto });
+    if (res.ok && (sessao() || {}).id === eu.id) {
+      if (foto) fotos[eu.id] = { foto, versao: res.versao };
+      else delete fotos[eu.id];
+      gravar(CHAVE_FOTOS, JSON.stringify(fotos));
+      texto = foto ? "Foto salva!" : "Foto removida";
+    }
+  } catch (e) { texto = "Sem conexão. Tente de novo."; }
+  salvandoFoto = false;
+  mostrar();
+  aviso(texto);
+}
+
+$("trocar-foto").addEventListener("click", () => $("arquivo-foto").click());
+$("arquivo-foto").addEventListener("change", async () => {
+  const arquivo = $("arquivo-foto").files[0];
+  $("arquivo-foto").value = "";   // permite escolher a mesma foto de novo
+  if (!arquivo) return;
+  let foto;
+  try { foto = await reduzirFoto(arquivo); } catch (e) { aviso("Não consegui abrir essa imagem. Tente outra."); return; }
+  gravarFoto(foto);
+});
+$("tirar-foto").addEventListener("click", () => gravarFoto(null));
 
 // ---------- Início ----------
 function mostrarInicio(eu) {
@@ -319,7 +545,7 @@ $("ver-meus").addEventListener("click", () => {
 });
 
 // ---------- Metas ----------
-// Duas metas por mês: nº de treinos e km. Ficam no celular e, com URL_METAS, na planilha.
+// Duas metas por mês: nº de treinos e km. Ficam no aparelho e na planilha privada.
 const TIPOS = ["treinos", "km"];
 
 const numOuNulo = (v) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -435,55 +661,69 @@ $("cancelar").addEventListener("click", () => {
   mostrar();
 });
 
-// Planilha de metas: envia o que foi salvo aqui e traz o que veio de outro celular
+// Envia para a planilha as metas salvas aqui (só as de quem entrou)
 async function enviarPendentes() {
-  if (!URL_METAS) return;
-  for (const [id, meses] of Object.entries(todasMetas())) {
-    for (const [mes, m] of Object.entries(meses)) {
-      if (m.enviada) continue;
-      try {
-        const resp = await fetch(URL_METAS, {
-          method: "POST",
-          body: JSON.stringify({ id, mes, treinos: m.treinos, km: m.km }),
-        });
-        const res = await resp.json();
-        if (!res.ok) continue;
-        const atual = todasMetas();
-        const agora = atual[id] && atual[id][mes];
-        if (agora && agora.treinos === m.treinos && agora.km === m.km) {
-          agora.enviada = true;
-          gravar(CHAVE_METAS, JSON.stringify(atual));
-        }
-      } catch (e) { /* sem internet: tenta de novo na próxima abertura */ }
-    }
+  const s = sessao();
+  if (!s) return;
+  for (const [mes, m] of Object.entries(metasDo(s.id))) {
+    if (m.enviada) continue;
+    try {
+      const res = await pedir("metas", { mes, treinos: m.treinos, km: m.km });
+      if (!sessao()) return;
+      if (!res.ok) continue;
+      const atual = todasMetas();
+      const agora = atual[s.id] && atual[s.id][mes];
+      if (agora && agora.treinos === m.treinos && agora.km === m.km) {
+        agora.enviada = true;
+        gravar(CHAVE_METAS, JSON.stringify(atual));
+      }
+    } catch (e) { /* sem internet: tenta de novo na próxima abertura */ }
   }
 }
 
-async function baixarMetas(id) {
-  if (!URL_METAS || !id) return;
+// Envia o que falta e traz as metas de outro aparelho e as fotos novas dos atletas
+async function sincronizar() {
+  const s = sessao();
+  if (!s) return;
+  await enviarPendentes();
+  if (!sessao()) return;
   try {
-    const resp = await fetch(`${URL_METAS}?id=${encodeURIComponent(id)}`);
-    const res = await resp.json();
-    if (!res.ok || !Array.isArray(res.metas)) return;
-    const todas = todasMetas();
-    const minhas = (todas[id] = todas[id] || {});
-    let mudou = false;
-    for (const r of res.metas) {
-      if (!/^\d{4}-\d{2}$/.test(r.mes)) continue;
-      const m = normalizarMeta(r);
-      if (!temMeta(m)) continue;
-      const local = minhas[r.mes];
-      if (local && !local.enviada) continue;   // mudança feita aqui e ainda não enviada vale mais
-      if (!local || local.treinos !== m.treinos || local.km !== m.km) {
-        minhas[r.mes] = { treinos: m.treinos, km: m.km, enviada: true };
-        mudou = true;
-      }
+    const versoes = Object.fromEntries(Object.entries(fotos).map(([id, f]) => [id, f.versao]));
+    const res = await pedir("sincronizar", { fotos: versoes });
+    if (!res.ok || (sessao() || {}).token !== s.token) return;
+    const metasMudaram = juntarMetas(s.id, res.metas || []);
+    const fotosMudaram = juntarFotos(res.fotos || {}, res.fotos_removidas || []);
+    if (metasMudaram && !editandoMeta) delete $("meta-form").dataset.aberto;
+    if (metasMudaram || fotosMudaram) mostrar();
+  } catch (e) { /* sem internet: fica com o que está neste aparelho */ }
+}
+
+function juntarMetas(id, recebidas) {
+  const todas = todasMetas();
+  const minhas = (todas[id] = todas[id] || {});
+  let mudou = false;
+  for (const r of recebidas) {
+    if (!/^\d{4}-\d{2}$/.test(r.mes)) continue;
+    const m = normalizarMeta(r);
+    if (!temMeta(m)) continue;
+    const local = minhas[r.mes];
+    if (local && !local.enviada) continue;   // mudança feita aqui e ainda não enviada vale mais
+    if (!local || local.treinos !== m.treinos || local.km !== m.km) {
+      minhas[r.mes] = { treinos: m.treinos, km: m.km, enviada: true };
+      mudou = true;
     }
-    if (mudou) {
-      gravar(CHAVE_METAS, JSON.stringify(todas));
-      if (!editandoMeta) { delete $("meta-form").dataset.aberto; mostrar(); }
-    }
-  } catch (e) { /* sem internet: fica com as metas deste celular */ }
+  }
+  if (mudou) gravar(CHAVE_METAS, JSON.stringify(todas));
+  return mudou;
+}
+
+function juntarFotos(novas, removidas) {
+  if (salvandoFoto) return false;   // a própria foto está mudando agora
+  for (const [id, f] of Object.entries(novas)) fotos[id] = { foto: f.foto, versao: f.versao };
+  for (const id of removidas) delete fotos[id];
+  const mudou = Object.keys(novas).length > 0 || removidas.length > 0;
+  if (mudou) gravar(CHAVE_FOTOS, JSON.stringify(fotos));
+  return mudou;
 }
 
 // ---------- Acompanhamento das metas ----------
@@ -749,7 +989,7 @@ function mostrarConquistas(eu) {
   $("conq-periodo").textContent = `Acumulado de ${nomeMes(mesInicio(), true)} até hoje`;
   $("conq-resumo").textContent = eu
     ? `Você conquistou ${feitos} de ${selos.length} selos de ${nomeTipo}. Os selos somam todos os seus treinos desde ${dataBR(inicioRanking())}.`
-    : "Escolha seu nome para ver quais selos você já conquistou.";
+    : "Entre com seu nome para ver quais selos você já conquistou.";
 
   const idxProx = selos.findIndex(([v]) => valor < v);
   const card = $("conq-proximo");
@@ -990,7 +1230,7 @@ function montarPodio(ranqueados, eu) {
     } else if (g.length === 1) {
       const a = g[0];
       pessoa = el("div", { class: "podio-pessoa" },
-        el("span", { class: "podio-avatar", text: iniciais(a.nome) }),
+        el("span", { class: "podio-avatar" }, rosto(a)),
         el("span", { class: "podio-nome" }, a.nome, souEu ? el("span", { class: "voce", text: "Você" }) : null));
     } else {
       const avatar = el("span", { class: "podio-avatar" }, icone(ICONES.grupo),
@@ -1026,6 +1266,7 @@ function montarPodio(ranqueados, eu) {
 }
 
 function montarLista(ranqueados, eu, periodo) {
+  const comFotos = Object.keys(fotos).length > 0;
   const itens = ranqueados.map((a) => {
     const souEu = eu && a.id === eu.id;
     const aberto = abertos.has(a.id);
@@ -1034,6 +1275,7 @@ function montarLista(ranqueados, eu, periodo) {
     const idDetalhe = `det-${a.id}`;
     const botao = el("button", { class: "linha", type: "button", "aria-expanded": String(aberto), "aria-controls": idDetalhe },
       el("span", { class: "pos", text: `${a.posicao}º` }),
+      comFotos ? el("span", { class: "mini-avatar", "aria-hidden": "true" }, rosto(a)) : null,
       el("span", { class: "nome" }, a.nome, souEu ? el("span", { class: "voce", text: "Você" }) : null),
       el("span", { class: "total" }, el("strong", { text: String(a.treinos) }), a.treinos === 1 ? "treino" : "treinos"),
       icone(ICONES.seta));
@@ -1118,9 +1360,7 @@ async function carregar() {
 }
 
 carregar().then(() => {
-  const eu = atletaEscolhido();
-  if (eu) baixarMetas(eu.id);
-  enviarPendentes();
+  sincronizar();
 });
 // Ao voltar para o app (ele pode ficar aberto em segundo plano), busca o ranking de novo
 document.addEventListener("visibilitychange", () => {

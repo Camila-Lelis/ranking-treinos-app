@@ -28,6 +28,10 @@
     <div class="menu-conta" id="menu-conta" hidden role="dialog" aria-labelledby="menu-nome">
       <p class="menu-rotulo">Você está como</p>
       <p class="menu-nome" id="menu-nome"></p>
+      <button class="botao-sair botao-perfil" id="abrir-perfil" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 20.5c.7-4 3.9-6.2 8-6.2s7.3 2.2 8 6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        Meu perfil
+      </button>
       <button class="botao-sair" id="sair" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M9 16l-4-4 4-4M5 12h10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         Sair
@@ -44,8 +48,8 @@
 
       <div class="card cta" id="cta-escolher" hidden>
         <h2>Bem-vindo!</h2>
-        <p class="info">Escolha seu nome para ver sua posição, definir metas e acompanhar suas conquistas.</p>
-        <button class="botao" type="button" data-acao="escolher">Escolher meu nome</button>
+        <p class="info">Entre com seu nome para ver sua posição, definir metas e acompanhar suas conquistas.</p>
+        <button class="botao" type="button" data-acao="escolher">Entrar</button>
       </div>
 
       <article class="hero" id="hero" hidden aria-labelledby="ola">
@@ -144,7 +148,7 @@
       <h1 id="t-conq">Conquistas</h1>
       <p class="periodo-tag" id="conq-periodo"></p>
       <p class="info" id="conq-resumo"></p>
-      <button class="botao" type="button" id="conq-cta" data-acao="escolher" hidden>Escolher meu nome</button>
+      <button class="botao" type="button" id="conq-cta" data-acao="escolher" hidden>Entrar</button>
 
       <div class="seg seg-abas" role="tablist" aria-label="Tipo de selo">
         <button type="button" role="tab" id="aba-treinos" data-trilha="treinos" aria-controls="trilha">Treinos</button>
@@ -254,6 +258,37 @@
 
       <p class="info nota">No Início, em <strong>Meus treinos</strong>, você vê cada corrida e se ela contou.</p>
     </section>
+
+    <!-- ============ MEU PERFIL (aberto pelo menu do topo) ============ -->
+    <section class="tela" id="tela-perfil" hidden aria-labelledby="t-perfil">
+      <a class="voltar" href="#inicio">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 5-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        Voltar
+      </a>
+      <h1 id="t-perfil">Meu perfil</h1>
+
+      <article class="card perfil-topo">
+        <span class="perfil-foto" id="perfil-foto"></span>
+        <strong class="perfil-nome" id="perfil-nome"></strong>
+        <input id="arquivo-foto" type="file" accept="image/*" hidden>
+        <button class="botao" id="trocar-foto" type="button">Colocar foto</button>
+        <button class="link" id="tirar-foto" type="button" hidden>Remover foto</button>
+        <p class="info">Sua foto aparece no ranking e no pódio para os atletas que entraram no app.</p>
+      </article>
+
+      <article class="card">
+        <h2>Meus dados</h2>
+        <dl class="perfil-dados">
+          <div><dt>E-mail</dt><dd id="perfil-email"></dd></div>
+          <div><dt>Data de nascimento</dt><dd id="perfil-nascimento"></dd></div>
+        </dl>
+        <div id="perfil-erro" hidden>
+          <p class="erro">Não consegui carregar seus dados.</p>
+          <button class="link" id="perfil-tentar" type="button">Tentar de novo</button>
+        </div>
+        <p class="info">No app, só você vê estes dados. Eles vêm do seu cadastro no Treinus: se algo estiver errado, avise a assessoria.</p>
+      </article>
+    </section>
   </main>
 
   <nav class="abas" aria-label="Navegação principal">
@@ -275,16 +310,29 @@
     </a>
   </nav>
 
-  <!-- Primeiro acesso: a pessoa escolhe o próprio nome -->
+  <!-- Login: a pessoa escolhe o próprio nome e digita a senha (data de nascimento) -->
   <div class="escolha" id="tela-escolha" hidden role="dialog" aria-modal="true" aria-labelledby="t-escolha">
     <div class="escolha-dentro">
       <img class="escolha-logo" src="icones/logo.png" alt="Felipe Lanziere Treinamento Personalizado" width="720" height="552">
+      <div id="passo-nome">
       <h1 id="t-escolha">Quem é você?</h1>
-      <p class="info">Escolha seu nome para ver sua posição, suas metas e suas conquistas. Você só precisa fazer isso uma vez.</p>
+      <p class="info">Escolha seu nome para entrar e ver sua posição, suas metas e suas conquistas.</p>
       <input class="busca" id="busca" type="search" placeholder="Digite seu nome"
              autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Buscar seu nome">
       <ul class="opcoes" id="opcoes" aria-label="Atletas"></ul>
       <p class="info" id="sem-resultado" hidden>Nenhum nome encontrado. Tente só o começo do seu nome.</p>
+      </div>
+
+      <form id="passo-senha" hidden novalidate>
+        <h1 id="t-senha"></h1>
+        <p class="info">Sua senha é a sua data de nascimento. Você só precisa entrar uma vez em cada aparelho.</p>
+        <label class="rotulo" for="senha">Senha: data de nascimento</label>
+        <input class="busca" id="senha" type="text" inputmode="numeric" placeholder="dd/mm/aaaa" maxlength="10"
+               autocomplete="off" aria-describedby="senha-erro">
+        <p class="erro" id="senha-erro" role="alert" hidden></p>
+        <button class="botao" id="entrar" type="submit">Entrar</button>
+        <button class="botao-sec" id="trocar-nome" type="button">Escolher outro nome</button>
+      </form>
       <button class="link" id="pular" type="button">Agora não, só ver o ranking</button>
     </div>
   </div>
