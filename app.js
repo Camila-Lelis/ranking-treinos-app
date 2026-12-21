@@ -122,7 +122,7 @@ const abertos = new Set();   // atletas com o detalhe aberto no ranking
 let meusAbertos = false;     // "Meus treinos" aberto no Início
 let mesesAbertos = null;     // meses abertos em "Meus treinos" (padrão: só o mês atual)
 let mesesRanking = [];       // meses escolhidos na aba Ranking (padrão: só o mês atual)
-const ABAS = ["inicio", "conquistas", "ranking", "regras", "perfil"];   // perfil: aberto pelo menu
+const ABAS = ["inicio", "desempenho", "conquistas", "ranking", "regras", "perfil"];   // perfil: aberto pelo menu
 
 function sessao() {
   const s = lerJSON(CHAVE_SESSAO, null);
@@ -167,6 +167,7 @@ function mostrar() {
     else l.removeAttribute("aria-current");
   });
   if (aba === "inicio") mostrarInicio(eu);
+  else if (aba === "desempenho") mostrarDesempenho(eu);
   else if (aba === "conquistas") mostrarConquistas(eu);
   else if (aba === "ranking") mostrarRanking(eu);
   else if (aba === "perfil") mostrarPerfil(eu);
@@ -767,7 +768,7 @@ function blocoProgresso(eu, mes, tipo, meta, n, hoje) {
   const grafico = el("div", { class: "grafico" });
   desenharGrafico(grafico, { n, acum, hoje, meta: { tipo, valor: meta }, mes });
   const linhas = [];
-  for (let d = 1; d <= n; d++) {
+  for (let d = n; d >= 1; d--) {   // do dia mais recente para o mais antigo
     if (!porDia[d]) continue;
     const iso = `${mes}-${String(d).padStart(2, "0")}`;
     linhas.push(el("tr", {},
@@ -947,6 +948,153 @@ function desenharGrafico(cont, { n, acum, hoje, meta, mes }) {
 document.addEventListener("pointerdown", (e) => {
   if (!e.target.closest(".grafico")) document.querySelectorAll(".grafico").forEach((g) => g.esconderDica && g.esconderDica());
 });
+
+// ---------- Desempenho: totais do ano, médias por semana e gráficos por mês ----------
+const diasEntre = (ini, fim) => Math.round((Date.parse(fim) - Date.parse(ini)) / 86400000) + 1;   // conta os dois
+// Semanas do período (com fração); a primeira semana conta inteira, para a média não sair inflada
+const semanasEntre = (ini, fim) => Math.max(1, diasEntre(ini, fim) / 7);
+
+function mostrarDesempenho(eu) {
+  $("des-cta").hidden = !!eu;
+  $("des-dados").hidden = !eu;
+  if (!eu) return;
+  const hoje = hojeISO();
+  const ano = hoje.slice(0, 4);
+  const ini = `${ano}-01-01` < inicioRanking() ? inicioRanking() : `${ano}-01-01`;
+  const doAno = (eu.corridas || []).filter(([data]) => data.startsWith(ano));
+  const treinos = doAno.length;
+  const km = doAno.reduce((soma, c) => soma + c[2], 0);
+  const semanas = semanasEntre(ini, hoje);
+
+  $("des-periodo").textContent = `De ${dataBR(ini)} até hoje`;
+  $("des-treinos").textContent = treinos.toLocaleString("pt-BR");
+  $("des-treinos-rot").textContent = `${treinos === 1 ? "treino" : "treinos"} em ${ano}`;
+  $("des-km").textContent = fmtKm(km);
+  $("des-km-rot").textContent = `km em ${ano}`;
+  $("des-med-treinos").textContent = fmtKm(treinos / semanas);
+  $("des-med-km").textContent = fmtKm(km / semanas);
+  $("des-nota").textContent = "As médias contam todas as semanas do período, inclusive as sem treino.";
+
+  const meses = resumoPorMes(eu, hoje);
+  for (const tipo of TIPOS) {
+    desenharBarras($(`des-graf-${tipo}`), meses, tipo);
+    $(`des-tab-${tipo}`).replaceChildren(...meses.filter((m) => !m.futuro).reverse().map((m) =>
+      el("tr", {}, el("td", { text: cap(nomeMes(m.mes, true)) }),
+        el("td", { text: fmtValor(m[tipo], tipo) }),
+        el("td", { text: fmtKm(m[tipo] / m.semanas) }))));
+  }
+}
+
+// Um item por mês desde o início do ranking: no máximo os últimos 12. No começo, completa
+// com os próximos meses (futuro: true) até 6, para o gráfico não ficar com uma barra só.
+function resumoPorMes(eu, hoje) {
+  const atual = hoje.slice(0, 7);
+  const meses = [];
+  for (let m = mesInicio(); m <= atual; m = somarMes(m, 1)) meses.push(m);
+  const mostrados = meses.slice(-12);
+  while (mostrados.length < 6) mostrados.push(somarMes(mostrados[mostrados.length - 1] || atual, 1));
+  return mostrados.map((mes) => {
+    const corridas = (eu.corridas || []).filter(([data]) => data.startsWith(mes));
+    const primeiro = `${mes}-01` < inicioRanking() ? inicioRanking() : `${mes}-01`;
+    const ultimo = mes === atual ? hoje : `${mes}-${String(diasNoMes(mes)).padStart(2, "0")}`;
+    return {
+      mes, atual: mes === atual, futuro: mes > atual,
+      treinos: corridas.length, km: corridas.reduce((soma, c) => soma + c[2], 0),
+      semanas: semanasEntre(primeiro, ultimo),
+    };
+  });
+}
+
+function desenharBarras(cont, meses, tipo) {
+  const W = 320, H = 178, M = { e: 4, d: 4, t: 24, b: 34 };
+  const iw = W - M.e - M.d, ih = H - M.t - M.b, base = M.t + ih;
+  const passo = iw / meses.length;
+  const larg = Math.min(24, passo * 0.62);
+  const maior = Math.max(...meses.map((m) => m[tipo]), 1);
+  const cx = (i) => M.e + passo * (i + 0.5);
+  const alt = (v) => (v / maior) * ih;
+  const passados = meses.filter((m) => !m.futuro);
+  const nome = tipo === "km" ? "Km" : "Treinos";
+
+  const svg = sv("svg", {
+    viewBox: `0 0 ${W} ${H}`, role: "img", tabindex: "0",
+    "aria-label": `${nome} por mês. ${passados.map((m) => `${cap(nomeMes(m.mes, true))}: ${fmtValor(m[tipo], tipo)}`).join("; ")}. `
+      + "Use as setas para ver cada mês.",
+  });
+  const faixa = sv("rect", { y: M.t - 20, width: passo, height: ih + 20, rx: 8, fill: "rgba(255,255,255,.06)", visibility: "hidden" });
+  svg.append(faixa, sv("line", { x1: M.e, x2: W - M.d, y1: base, y2: base, stroke: "var(--grade)", "stroke-width": 1 }));
+
+  meses.forEach((m, i) => {
+    const h = alt(m[tipo]);
+    if (h > 0) {
+      // Topo arredondado e base reta, apoiada na linha
+      const r = Math.min(4, h), x0 = cx(i) - larg / 2, x1 = x0 + larg, y0 = base - h;
+      svg.append(sv("path", {
+        d: `M${x0},${base}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x1 - r}Q${x1},${y0} ${x1},${y0 + r}V${base}Z`,
+        fill: "var(--tipo)",
+      }));
+    }
+    if (!m.futuro) {
+      // Valor em cima da barra; km sem casa decimal para caber (o toque mostra o valor exato)
+      svg.append(sv("text", { x: cx(i), y: base - h - 7, "text-anchor": "middle",
+        fill: m[tipo] ? "var(--texto)" : "var(--suave)", "font-size": meses.length > 9 ? 10 : 12, "font-weight": 800,
+        style: "font-variant-numeric: tabular-nums" }, Math.round(m[tipo]).toLocaleString("pt-BR")));
+    }
+    svg.append(sv("text", { x: cx(i), y: base + 15, "text-anchor": "middle", "font-size": 10.5,
+      "font-weight": m.atual ? 800 : 500, fill: m.atual ? "var(--texto)" : m.futuro ? "var(--apagado)" : "var(--suave)" },
+    nomeMes(m.mes).slice(0, 3)));
+    // O ano aparece no primeiro mês e em cada janeiro
+    if (i === 0 || m.mes.endsWith("-01")) {
+      svg.append(sv("text", { x: cx(i), y: base + 28, "text-anchor": "middle", "font-size": 9.5,
+        fill: m.futuro ? "var(--apagado)" : "var(--suave)" }, m.mes.slice(0, 4)));
+    }
+  });
+
+  // Toque, mouse ou setas mostram os valores exatos do mês
+  const dica = el("div", { class: "dica", hidden: true });
+  let ativo = null;
+  function mostrarMes(i) {
+    i = Math.max(0, Math.min(passados.length - 1, i));
+    ativo = i;
+    const m = meses[i];
+    faixa.setAttribute("x", cx(i) - passo / 2);
+    faixa.setAttribute("visibility", "visible");
+    dica.replaceChildren(
+      el("div", { class: "dica-titulo", text: `${cap(nomeMes(m.mes, true))}${m.atual ? " (até hoje)" : ""}` }),
+      el("div", { class: "dica-linha" }, el("strong", { text: fmtValor(m[tipo], tipo) }), el("span", { text: unidade(m[tipo], tipo) })),
+      el("div", { class: "dica-linha" }, el("strong", { text: fmtKm(m[tipo] / m.semanas) }),
+        el("span", { text: `${tipo === "km" ? "km" : "treinos"} por semana` })));
+    dica.hidden = false;
+    const esc = cont.clientWidth / W, caixa = dica.offsetWidth;
+    let esq = (cx(i) + passo / 2) * esc + 6;
+    if (esq + caixa > cont.clientWidth) esq = (cx(i) - passo / 2) * esc - caixa - 6;
+    dica.style.left = `${Math.max(0, esq)}px`;
+    dica.style.top = "0px";
+  }
+  function esconder() {
+    ativo = null;
+    dica.hidden = true;
+    faixa.setAttribute("visibility", "hidden");
+  }
+  const noPonteiro = (e) => {
+    const r = svg.getBoundingClientRect();
+    const i = Math.floor((((e.clientX - r.left) / r.width) * W - M.e) / passo);
+    if (i >= 0 && i < passados.length) mostrarMes(i); else esconder();
+  };
+  svg.addEventListener("pointermove", noPonteiro);
+  svg.addEventListener("pointerdown", noPonteiro);
+  svg.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") esconder(); });
+  svg.addEventListener("focus", () => { if (svg.matches(":focus-visible")) mostrarMes(passados.length - 1); });
+  svg.addEventListener("blur", esconder);
+  svg.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      e.preventDefault();
+      mostrarMes((ativo === null ? passados.length - 1 : ativo) + (e.key === "ArrowRight" ? 1 : -1));
+    } else if (e.key === "Escape") esconder();
+  });
+  cont.esconderDica = esconder;
+  cont.replaceChildren(svg, dica);
+}
 
 // ---------- Conquistas ----------
 const SELOS = {

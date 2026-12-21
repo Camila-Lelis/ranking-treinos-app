@@ -143,6 +143,67 @@
       <p class="rodape" id="atualizado-inicio"></p>
     </section>
 
+    <!-- ============ DESEMPENHO ============ -->
+    <section class="tela" id="tela-desempenho" hidden aria-labelledby="t-des">
+      <h1 id="t-des">Desempenho</h1>
+
+      <div class="card cta" id="des-cta" hidden>
+        <p class="info">Entre com seu nome para ver seus totais, suas médias e seus gráficos por mês.</p>
+        <button class="botao" type="button" data-acao="escolher">Entrar</button>
+      </div>
+
+      <div id="des-dados" hidden>
+        <p class="periodo-tag" id="des-periodo"></p>
+        <div class="totais des-totais" aria-label="Seus totais do ano e médias por semana">
+          <div class="total-card t-treinos">
+            <span class="ic-tipo" data-icone="treinos"></span>
+            <strong id="des-treinos">–</strong>
+            <span id="des-treinos-rot"></span>
+          </div>
+          <div class="total-card t-km">
+            <span class="ic-tipo" data-icone="km"></span>
+            <strong id="des-km">–</strong>
+            <span id="des-km-rot"></span>
+          </div>
+          <div class="total-card t-treinos">
+            <span class="ic-tipo" data-icone="treinos"></span>
+            <strong id="des-med-treinos">–</strong>
+            <span>média de treinos por semana</span>
+          </div>
+          <div class="total-card t-km">
+            <span class="ic-tipo" data-icone="km"></span>
+            <strong id="des-med-km">–</strong>
+            <span>média de km por semana</span>
+          </div>
+        </div>
+        <p class="info des-nota" id="des-nota"></p>
+
+        <section class="card t-treinos" aria-labelledby="t-graf-treinos">
+          <div class="regra-cab"><span class="ic-tipo" data-icone="treinos"></span><h2 id="t-graf-treinos">Treinos por mês</h2></div>
+          <div class="grafico" id="des-graf-treinos"></div>
+          <details class="tabela">
+            <summary>Ver números por mês</summary>
+            <table>
+              <thead><tr><th scope="col">Mês</th><th scope="col">Treinos</th><th scope="col">Por semana</th></tr></thead>
+              <tbody id="des-tab-treinos"></tbody>
+            </table>
+          </details>
+        </section>
+
+        <section class="card t-km" aria-labelledby="t-graf-km">
+          <div class="regra-cab"><span class="ic-tipo" data-icone="km"></span><h2 id="t-graf-km">Km por mês</h2></div>
+          <div class="grafico" id="des-graf-km"></div>
+          <details class="tabela">
+            <summary>Ver números por mês</summary>
+            <table>
+              <thead><tr><th scope="col">Mês</th><th scope="col">Km</th><th scope="col">Por semana</th></tr></thead>
+              <tbody id="des-tab-km"></tbody>
+            </table>
+          </details>
+        </section>
+      </div>
+    </section>
+
     <!-- ============ CONQUISTAS ============ -->
     <section class="tela" id="tela-conquistas" hidden aria-labelledby="t-conq">
       <h1 id="t-conq">Conquistas</h1>
@@ -201,7 +262,7 @@
     <!-- ============ REGRAS ============ -->
     <section class="tela" id="tela-regras" hidden aria-labelledby="t-regras">
       <h1 id="t-regras">Regras</h1>
-      <p class="info">Como os treinos e os km são contados no ranking, nas metas e nas conquistas.</p>
+      <p class="info">Como os treinos e os km são contados no ranking, no desempenho, nas metas e nas conquistas.</p>
 
       <article class="card regra t-treinos">
         <div class="regra-cab"><span class="ic-tipo" data-icone="treinos"></span><h2>1 treino por dia</h2></div>
@@ -241,7 +302,7 @@
         <ul class="regra-lista">
           <li>Só contam <strong>corridas</strong> registradas no Treinus. Musculação, bike, natação e outras atividades não entram.</li>
           <li>A posição no ranking é pelo <strong>número de treinos</strong>. Quem tem o mesmo número divide a posição.</li>
-          <li>As metas do mês e os selos de conquistas seguem as mesmas regras.</li>
+          <li>O desempenho, as metas do mês e os selos de conquistas seguem as mesmas regras.</li>
           <li>O ranking é <strong>mensal</strong>: cada mês começa do zero. Na aba Ranking dá para ver os meses anteriores e juntar vários meses, por exemplo um trimestre.</li>
           <li>As conquistas somam todos os treinos desde <span id="regra-inicio">01/12/2026</span>.</li>
         </ul>
@@ -295,6 +356,10 @@
     <a href="#inicio" data-aba="inicio">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 10.5 12 3.8l8.5 6.7V20a1 1 0 0 1-1 1H15v-6.2H9V21H4.5a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/></svg>
       <span>Início</span>
+    </a>
+    <a href="#desempenho" data-aba="desempenho">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 4v16.5h17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/><path d="m7.5 15 4-4.5 3 2.5 5-6.5M15.8 6.3h3.8v3.8" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <span>Desempenho</span>
     </a>
     <a href="#conquistas" data-aba="conquistas">
       <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M8.6 14 7 21.5l5-2.6 5 2.6-1.6-7.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/><path d="m12 6 1 2 2.2.3-1.6 1.5.4 2.2-2-1-2 1 .4-2.2-1.6-1.5L11 8z" fill="currentColor"/></svg>
